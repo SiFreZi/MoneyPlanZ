@@ -1,4 +1,4 @@
-import { app, acts, forms, lives, render, go, closeModal, toast, savePrefs, syncChips, accounts } from './ctx.js';
+import { app, acts, forms, lives, render, go, closeModal, popModal, toast, savePrefs, syncChips, accounts } from './ctx.js';
 import { normalizeState, compact } from './model.js';
 import * as kv from './store.js';
 import { openTx } from './forms.js';
@@ -87,7 +87,11 @@ document.addEventListener('keydown', (ev) => {
   if (!typing && document.getElementById('modal').hidden && (ev.key === 'n' || ev.key === '+')) { ev.preventDefault(); openTx(); }
 });
 
-window.addEventListener('popstate', () => { routeFromHash(); render(); });
+window.addEventListener('popstate', () => {
+  if (popModal()) return;
+  routeFromHash();
+  render();
+});
 window.addEventListener('online', () => doSync());
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') doSync(); });
 

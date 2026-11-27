@@ -4,7 +4,7 @@ import { allTags } from './engine.js';
 import { mountChart, PALETTE } from './chart.js';
 import * as kv from './store.js';
 
-export const APP_VERSION = '0.3.6';
+export const APP_VERSION = '0.3.7';
 
 export const app = {
   state: emptyState(),
@@ -183,12 +183,39 @@ export function go(view, params = {}) {
 
 // ---------- modal & toast ----------
 
+// Each opened sheet adds one history entry, so back (hardware button, gesture,
+// browser) closes the sheet instead of navigating the app behind it.
+let modalHistory = false;
+let skipModalPop = false;
+
+function pushModalHistory() {
+  if (modalHistory) return;
+  modalHistory = true;
+  history.pushState({ modal: true }, '');
+}
+
+function popModalHistory() {
+  if (!modalHistory) return;
+  modalHistory = false;
+  skipModalPop = true;
+  history.back();
+}
+
+function hideModal() {
+  const m = document.getElementById('modal');
+  m.hidden = true;
+  m.innerHTML = '';
+  m.dataset.refresh = '';
+  document.body.classList.remove('modal-open');
+}
+
 export function openModal(html, { refresh, wide } = {}) {
   const m = document.getElementById('modal');
   m.innerHTML = `<div class="sheet${wide ? ' wide' : ''}" role="dialog" aria-modal="true">${html}</div>`;
   m.hidden = false;
   m.dataset.refresh = refresh || '';
   document.body.classList.add('modal-open');
+  pushModalHistory();
   const f = m.querySelector('form');
   if (f && refresh && lives[refresh]) lives[refresh](f);
   const first = m.querySelector('[autofocus]');
@@ -196,11 +223,17 @@ export function openModal(html, { refresh, wide } = {}) {
 }
 
 export function closeModal() {
-  const m = document.getElementById('modal');
-  m.hidden = true;
-  m.innerHTML = '';
-  m.dataset.refresh = '';
-  document.body.classList.remove('modal-open');
+  hideModal();
+  popModalHistory();
+}
+
+// Call from popstate: returns true when the pop belonged to the sheet.
+export function popModal() {
+  if (skipModalPop) { skipModalPop = false; return true; }
+  if (!modalHistory) return false;
+  modalHistory = false;
+  hideModal();
+  return true;
 }
 acts.closeModal = closeModal;
 

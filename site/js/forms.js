@@ -3,9 +3,9 @@ import {
   options, tagPicker, syncChips, today, acc, accName, money, accounts,
 } from './ctx.js';
 import { upsert, live, FREQ, PERIODS, ACCOUNT_TYPES } from './model.js';
-import { esc, parseMoney, centsToInput, parseTags, fmtMoney, fmtDate, isValidISO, addMonths } from './util.js';
+import { esc, parseMoney, centsToInput, parseTags, fmtMoney, fmtDate, isValidISO, addDays, addMonths, uid } from './util.js';
 import {
-  budgetStatus, matchesBudget, scheduleDates, amortize, annuityPayment, balancesAt, planned,
+  budgetStatus, matchesBudget, scheduleDates, amortize, annuityPayment, balancesAt, planned, realizedKeys,
 } from './engine.js';
 import { parseDate } from './importers.js';
 import { COLORS } from './viz.js';
@@ -23,6 +23,7 @@ const colorField = (value) => `<div class="field"><span>Farbe</span>
 const amountInput = (name, cents, attrs = '') =>
   `<input name="${name}" inputmode="decimal" autocomplete="off" value="${cents ? centsToInput(Math.abs(cents)) : ''}" placeholder="0,00" ${attrs}>`;
 const del = (act, id) => (id ? `<button type="button" class="btn danger ghost" data-act="${act}" data-id="${id}">Löschen</button>` : '');
+const REPEAT_FREQ = { day: FREQ.day, week: FREQ.week, month: FREQ.month, year: FREQ.year };
 
 function needAccounts() {
   if (accounts().length) return false;
@@ -40,6 +41,9 @@ export function openTx({ id, occ, kind, accountId, date } = {}) {
   const type = src.kind === 'transfer' || kind === 'transfer' ? 'transfer' : (src.amount > 0 || kind === 'income' ? 'income' : 'expense');
   const accId = src.accountId || accountId || app.prefs.lastAccountId || accounts()[0].id;
   const title = t ? 'Buchung bearbeiten' : occ ? 'Geplante Buchung buchen' : 'Neue Buchung';
+  const seriesId = t?.planKey?.startsWith('s:') ? t.planKey.slice(2).split('@')[0] : '';
+  const series = seriesId && !app.state.schedules[seriesId]?.deleted ? app.state.schedules[seriesId] : null;
+  const canRepeat = !src.planKey || (!!seriesId && !series);
   openModal(`<form data-form="tx" data-live="tx" autocomplete="off">
     <h2>${title}</h2>
     <input type="hidden" name="id" value="${t?.id || ''}"><input type="hidden" name="planKey" value="${esc(src.planKey || '')}">
@@ -53,11 +57,21 @@ export function openTx({ id, occ, kind, accountId, date } = {}) {
       ${row('Auf Konto', `<select name="toAccountId">${accountOptions(src.toAccountId || accounts().find((a) => a.id !== accId)?.id)}</select>`, 'show-transfer')}
       ${row('Datum', `<input type="date" name="date" value="${src.date || date || today()}" required>`)}
     </div>
+    ${canRepeat ? `<label class="check"><input type="checkbox" name="repeat"> wiederholen (Serie anlegen)</label>
+    <div class="show-repeat repeat-opts">
+      <div class="grid2">
+        ${row('Wiederholung', `<div class="inline"><span class="muted">alle</span><input name="interval" type="number" min="1" max="99" value="1" class="narrow"><select name="freq">${options(REPEAT_FREQ, 'month')}</select></div>`)}
+        ${row('Endet am (optional)', `<input type="date" name="end" value="">`)}
+      </div>
+      <div class="muted small" data-next></div>
+    </div>` : ''}
     ${row('Empfänger / Beschreibung', `<input name="payee" value="${esc(src.payee || '')}" placeholder="z. B. Bäcker" list="payees">`)}
     <datalist id="payees">${[...new Set(live(app.state, 'transactions').map((x) => x.payee).filter(Boolean))].slice(-200).map((p) => `<option value="${esc(p)}">`).join('')}</datalist>
     ${row('Tags', tagPicker('tags', src.tags || []))}
     <div class="budget-impact" data-impact></div>
     ${row('Notiz', `<input name="note" value="${esc(src.note || '')}">`)}
+    ${series ? `<p class="muted small">Teil der Wiederholung „${esc(series.name || 'Buchung')}“.
+      <button type="button" class="btn small ghost" data-act="editSchedule" data-id="${series.id}">Serie bearbeiten</button></p>` : ''}
     <div class="actions">
       ${del('delTx', t?.id)}
       <span class="spacer"></span>
@@ -71,7 +85,19 @@ export function openTx({ id, occ, kind, accountId, date } = {}) {
 lives.tx = (f) => {
   const type = f.elements.type.value;
   f.classList.toggle('is-transfer', type === 'transfer');
+  f.classList.toggle('is-repeat', !!f.elements.repeat?.checked);
   syncChips(f);
+  const nextBox = f.querySelector('[data-next]');
+  if (nextBox) {
+    const el = f.elements;
+    const on = !!el.repeat.checked;
+    const start = el.date.value;
+    const next = on && isValidISO(start)
+      ? scheduleDates({ start, end: el.end.value || null, freq: el.freq.value, interval: Math.max(1, Number(el.interval.value) || 1) },
+        addDays(start, 1), addMonths(today(), 60)).slice(0, 5)
+      : [];
+    nextBox.textContent = on ? (next.length ? 'Nächste Termine: ' + next.map(fmtDate).join(', ') : 'Kein weiterer Termin') : '';
+  }
   const box = f.querySelector('[data-impact]');
   const cents = parseMoney(f.elements.amount.value);
   if (!box) return;
@@ -96,9 +122,13 @@ forms.tx = (f, submitter) => {
   const cents = parseMoney(v.amount);
   if (!Number.isFinite(cents) || cents === 0) return toast('Betrag fehlt', 'warn');
   if (!isValidISO(v.date)) return toast('Datum ungültig', 'warn');
+  const repeat = !!v.repeat;
+  if (repeat && v.end && !isValidISO(v.end)) return toast('Enddatum ungültig', 'warn');
+  if (repeat && v.end && v.end < v.date) return toast('Enddatum liegt vor dem Buchungsdatum', 'warn');
+  const scheduleId = repeat ? uid() : '';
   const rec = {
     id: v.id || undefined, date: v.date, payee: v.payee.trim(), note: v.note.trim(), tags: parseTags(v.tags),
-    accountId: v.accountId, planKey: v.planKey || undefined,
+    accountId: v.accountId, planKey: v.planKey || (repeat ? `s:${scheduleId}@${v.date}` : undefined),
   };
   if (v.type === 'transfer') {
     if (v.toAccountId === v.accountId) return toast('Quell- und Zielkonto sind gleich', 'warn');
@@ -107,8 +137,19 @@ forms.tx = (f, submitter) => {
     Object.assign(rec, { kind: 'tx', amount: v.type === 'expense' ? -Math.abs(cents) : Math.abs(cents), toAccountId: undefined });
   }
   app.prefs.lastAccountId = v.accountId;
-  put('transactions', rec);
-  toast(`${v.type === 'income' ? 'Einnahme' : v.type === 'transfer' ? 'Umbuchung' : 'Ausgabe'} gespeichert: ${fmtMoney(Math.abs(cents))}`);
+  commit((s) => {
+    if (repeat) {
+      upsert(s, 'schedules', {
+        id: scheduleId, name: rec.payee || rec.note || 'Wiederkehrende Buchung', payee: rec.payee || rec.note || undefined,
+        accountId: rec.accountId, kind: rec.kind, toAccountId: rec.toAccountId, amount: rec.amount,
+        start: v.date, end: v.end || undefined, freq: v.freq, interval: Math.max(1, Number(v.interval) || 1),
+        tags: rec.tags, paused: false,
+      });
+    }
+    upsert(s, 'transactions', rec);
+  });
+  const what = v.type === 'income' ? 'Einnahme' : v.type === 'transfer' ? 'Umbuchung' : 'Ausgabe';
+  toast(`${what} gespeichert: ${fmtMoney(Math.abs(cents))}${repeat ? ' · Serie angelegt' : ''}`);
   if (submitter?.name === 'again') {
     openTx({ kind: v.type, accountId: v.accountId, date: v.date });
   } else closeModal();
@@ -187,8 +228,10 @@ lives.schedule = (f) => {
   f.classList.toggle('is-transfer', v.type === 'transfer');
   f.classList.toggle('is-once', v.freq === 'once');
   syncChips(f);
+  const realized = realizedKeys(app.state);
   const next = isValidISO(v.start)
-    ? scheduleDates({ start: v.start, end: v.end || null, freq: v.freq, interval: Number(v.interval) || 1 }, today(), addMonths(today(), 60)).slice(0, 5)
+    ? scheduleDates({ start: v.start, end: v.end || null, freq: v.freq, interval: Number(v.interval) || 1 }, today(), addMonths(today(), 60))
+      .filter((d) => !v.id || !realized.has(`s:${v.id}@${d}`)).slice(0, 5)
     : [];
   f.querySelector('[data-next]').textContent = next.length ? 'Nächste Termine: ' + next.map(fmtDate).join(', ') : 'Keine künftigen Termine';
 };

@@ -228,6 +228,10 @@ form.is-transfer .show-transfer, form.is-month .show-month, form.is-forecast .sh
 form [data-show="transfer"] { display: none; }
 form.is-transfer [data-show="transfer"] { display: inline; }
 form.is-transfer [data-show="!transfer"] { display: none; }
+form .show-repeat { display: none; }
+form.is-repeat .show-repeat { display: block; }
+.repeat-opts { border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem .3rem; margin-bottom: .7rem; background: var(--bg2); }
+.repeat-opts .field:last-of-type { margin-bottom: .3rem; }
 
 /* toast & sync badge */
 .toasts { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); z-index: 60; display: flex; flex-direction: column; gap: .4rem; align-items: center; pointer-events: none; }
