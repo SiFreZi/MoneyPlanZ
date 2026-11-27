@@ -1,4 +1,4 @@
-import { app, acts, chart, money, tagChips, accName, accColor, accounts, today, typeName, render } from './ctx.js';
+import { app, acts, chart, money, tagChips, accName, accColor, accounts, today, typeName, render, APP_VERSION } from './ctx.js';
 import { live } from './model.js';
 import { esc, fmtDate, fmtDateShort, fmtMoney, addDays, addMonths, sum } from './util.js';
 import {
@@ -173,6 +173,7 @@ app.views.more = {
       ['plan', '📅', 'Planung & Kalender'], ['analysis', '📊', 'Auswertung & Geldfluss'], ['budgets', '💶', 'Budgets'], ['goals', '🎯', 'Sparziele & Kredite'],
       ['accounts', '🏦', 'Konten'], ['import', '📥', 'Kontoauszug importieren'], ['settings', '⚙️', 'Sync & Einstellungen'],
     ];
-    return `<section class="card"><ul class="list menu">${items.map(([v, i, l]) => `<li class="item" data-act="go" data-view="${v}"><div class="ico">${i}</div><div class="main"><div class="title">${l}</div></div><div class="amt">›</div></li>`).join('')}</ul></section>`;
+    return `<section class="card"><ul class="list menu">${items.map(([v, i, l]) => `<li class="item" data-act="go" data-view="${v}"><div class="ico">${i}</div><div class="main"><div class="title">${l}</div></div><div class="amt">›</div></li>`).join('')}</ul></section>
+      <p class="muted small">MoneyPlanZ · Version ${APP_VERSION}</p>`;
   },
 };

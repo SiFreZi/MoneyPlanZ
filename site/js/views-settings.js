@@ -1,6 +1,6 @@
 import {
   app, acts, forms, commit, render, openModal, closeModal, toast, confirmBox, formData, accountOptions, money, tagChips,
-  accName, accounts, today, go, saveNow, downloadBlob, renderSyncBadge,
+  accName, accounts, today, go, saveNow, downloadBlob, renderSyncBadge, APP_VERSION,
 } from './ctx.js';
 import { live, upsert, merge, normalizeState, emptyState, fingerprint, COLLECTIONS } from './model.js';
 import { esc, fmtDate, fmtDateShort, parseTags } from './util.js';
@@ -12,8 +12,6 @@ import {
   prepareImport, commitImport,
 } from './importers.js';
 import { demoState } from './demo.js';
-
-export const APP_VERSION = '0.2.1';
 
 // ---------- sync controller ----------
 
@@ -341,7 +339,7 @@ app.views.settings = {
       : s.server ? '<b class="ok">verfügbar</b> (Netlify Function)' : '<b class="warn">nicht verfügbar</b> – nur Datei-Sync (z. B. bei Netlify Drop)';
     const rules = live(app.state, 'rules');
     const counts = COLLECTIONS.map((c) => [c, live(app.state, c).length]);
-    return `<h2>Sync & Einstellungen</h2>
+    return `<div class="toolbar"><h2 class="grow">Sync & Einstellungen</h2><span class="badge">v${APP_VERSION}</span></div>
     <section class="card"><h3>🔐 Verschlüsselter Sync</h3>
       <p>Server-Sync: ${server}</p>
       ${!s.cfg ? `<p>Noch kein Tresor. Lege auf dem ersten Gerät einen an und verbinde danach die anderen Geräte mit Tresor-ID + Passphrase.</p>

@@ -4,6 +4,8 @@ import { allTags } from './engine.js';
 import { mountChart, PALETTE } from './chart.js';
 import * as kv from './store.js';
 
+export const APP_VERSION = '0.3.2';
+
 export const app = {
   state: emptyState(),
   prefs: { horizon: 365, lastAccountId: null, fcAccounts: ['total'], fcBudgets: true, fcOverdue: true },
