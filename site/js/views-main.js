@@ -21,6 +21,13 @@ function occItem(o, showAcc = true) {
     <div class="amt">${money(amt)}</div></li>`;
 }
 
+export const planBadge = (planKey) => {
+  if (!planKey) return '';
+  if (planKey.startsWith('s:')) return ' <span class="badge" title="Wiederkehrende Buchung">🔁</span>';
+  if (planKey.startsWith('l:') || planKey.startsWith('lx:')) return ' <span class="badge" title="Kreditrate">📉</span>';
+  return ' <span class="badge">geplant</span>';
+};
+
 export function txItem(t, { showDate = true, accountId } = {}) {
   let amt = t.amount, where = accName(t.accountId), title = t.payee || t.note || (t.kind === 'transfer' ? 'Umbuchung' : 'Buchung');
   if (t.kind === 'transfer') {
@@ -29,7 +36,7 @@ export function txItem(t, { showDate = true, accountId } = {}) {
   }
   return `<li class="item${t.kind === 'transfer' ? ' transfer' : ''}" data-act="editTx" data-id="${t.id}">
     ${showDate ? `<div class="date">${fmtDateShort(t.date)}</div>` : ''}
-    <div class="main"><div class="title">${esc(title)}${t.planKey ? ' <span class="badge">geplant</span>' : ''}${t.importHashes?.length ? ' <span class="badge">importiert</span>' : ''}</div>
+    <div class="main"><div class="title">${esc(title)}${planBadge(t.planKey)}${t.importHashes?.length ? ' <span class="badge">importiert</span>' : ''}</div>
       <div class="sub">${where} ${tagChips(t.tags)}${t.payee && t.note ? ` · <span class="muted">${esc(t.note.slice(0, 80))}</span>` : ''}</div></div>
     <div class="amt">${money(amt)}</div></li>`;
 }
@@ -214,7 +221,7 @@ acts.calMove = (d) => {
 acts.calDay = (d) => { app.ui.calDay = app.ui.calDay === d.day ? null : d.day; render(); };
 acts.newTxOn = (d) => openTx({ date: d.day });
 
-function freqText(s) {
+export function freqText(s) {
   const n = s.interval || 1;
   const map = { day: ['täglich', 'Tage'], week: ['wöchentlich', 'Wochen'], month: ['monatlich', 'Monate'], year: ['jährlich', 'Jahre'] };
   if (s.freq === 'once') return 'einmalig';
@@ -240,9 +247,10 @@ function scheduleList() {
   return `<div class="sumline"><span>Ø pro Monat: Einnahmen ${money(Math.round(inc))}</span><span>Ausgaben ${money(Math.round(out))}</span><span>Rest ${money(Math.round(inc + out))}</span></div>
   <section class="card">${list.length ? `<ul class="list">${list.map(({ s, next }) => {
     const amt = s.kind === 'transfer' ? -Math.abs(s.amount) : s.amount;
+    const startNote = s.start > t && next && next.date !== s.start ? `Start ${fmtDate(s.start)} · ` : '';
     return `<li class="item${s.paused ? ' paused' : ''}" data-act="editSchedule" data-id="${s.id}">
       <div class="main"><div class="title">${esc(s.name)}${s.paused ? ' <span class="badge">pausiert</span>' : ''}</div>
-      <div class="sub">${freqText(s)} · ${s.kind === 'transfer' ? `${accName(s.accountId)} → ${accName(s.toAccountId)}` : accName(s.accountId)} · ${next ? 'nächster ' + fmtDate(next.date) : 'keine weiteren'} ${tagChips(s.tags)}</div></div>
+      <div class="sub">${freqText(s)} · ${s.kind === 'transfer' ? `${accName(s.accountId)} → ${accName(s.toAccountId)}` : accName(s.accountId)} · ${startNote}${next ? 'nächster ' + fmtDate(next.date) : 'keine weiteren'} ${tagChips(s.tags)}</div></div>
       <div class="amt">${money(amt)}</div></li>`;
   }).join('')}</ul>` : '<p class="muted">Noch keine wiederkehrenden Buchungen. Lege Gehalt, Miete, Abos, Versicherungen usw. an – daraus entsteht die Prognose.</p>'}</section>
   ${loans.length ? `<section class="card"><h3>Kreditraten</h3><ul class="list">${loans.map((l) => {

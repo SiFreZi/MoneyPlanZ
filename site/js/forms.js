@@ -214,6 +214,7 @@ export function openSchedule({ id, kind } = {}) {
     </div>
     ${row('Tags', tagPicker('tags', s.tags || []))}
     <label class="check"><input type="checkbox" name="paused"${s.paused ? ' checked' : ''}> pausiert (nicht in Prognose)</label>
+    <div class="muted small" data-start-hint></div>
     <div class="muted small" data-next></div>
     <div class="actions">
       ${del('delSchedule', id)}<span class="spacer"></span>
@@ -234,6 +235,9 @@ lives.schedule = (f) => {
       .filter((d) => !v.id || !realized.has(`s:${v.id}@${d}`)).slice(0, 5)
     : [];
   f.querySelector('[data-next]').textContent = next.length ? 'Nächste Termine: ' + next.map(fmtDate).join(', ') : 'Keine künftigen Termine';
+  f.querySelector('[data-start-hint]').textContent = v.id && isValidISO(v.start) && realized.has(`s:${v.id}@${v.start}`)
+    ? `Der erste Termin (${fmtDate(v.start)}) ist bereits als Buchung erfasst und wird deshalb nicht mehr geplant.`
+    : '';
 };
 
 forms.schedule = (f) => {

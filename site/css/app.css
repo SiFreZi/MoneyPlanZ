@@ -93,6 +93,7 @@ h4 { font-size: .85rem; margin: .8rem 0 .3rem; color: var(--muted); text-transfo
 .item .title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .sub { color: var(--muted); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .date { width: 3.2rem; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.item .date.ico { width: 1.7rem; font-size: 1.15rem; text-align: center; }
 .item .amt { text-align: right; font-weight: 600; }
 .item.planned .title { font-weight: 500; }
 .item.planned { opacity: .85; }
@@ -136,6 +137,8 @@ input[type=color] { padding: .15rem; height: 2.5rem; }
 .toolbar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1rem; }
 .toolbar input[type=search] { flex: 1 1 200px; width: auto; }
 .toolbar select { width: auto; flex: 0 1 auto; }
+.toolbar input[type=date] { width: auto; flex: 0 1 auto; }
+.toolbar .num { width: 6.5rem; flex: none; }
 .toolbar .check { margin: 0 .4rem; font-size: .85rem; }
 .sumline { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; font-size: .88rem; margin: .4rem 0 .8rem; }
 .seg { display: flex; background: var(--bg); border: 1px solid var(--line); border-radius: 12px; padding: 3px; margin-bottom: .8rem; }

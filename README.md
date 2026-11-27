@@ -16,7 +16,8 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Bereich | Was es kann |
 |---|---|
 | Konten | Giro, Spar, Bargeld, Kreditkarte, Depot; Kontostand heute eingeben, archivieren, aus Summe ausnehmen |
-| Buchungen | Ausgabe / Einnahme / Umbuchung, Tags, Notiz; Schnellerfassung über ＋ (Taste `N` am PC) |
+| Buchungen | Ausgabe / Einnahme / Umbuchung, Tags, Notiz; Schnellerfassung über ＋ (Taste `N` am PC); optional direkt als Serie („wiederholen“); Buchungen aus einer Serie tragen 🔁 |
+| Suche | Eine Suche über alles – Buchungen, Serien, Budgets, Sparziele, Kredite, Konten, Import-Regeln; Filter für Tags, Konto, Art, Zeitraum und Betrag (Taste `/` am PC) |
 | Planung | Wiederkehrend alle *n* Tage/Wochen/Monate/Jahre, Enddatum, einzelne Termine auslassen, pausieren; Monatskalender |
 | Prognose | Kontostand je Konto und gesamt für 3 M bis 10 J; gebucht durchgezogen, geplant gestrichelt; Tiefpunkt-Warnung; Monatstabelle |
 | Auswertung | Zeitraum (auch künftig mit geplanten Buchungen), Konten, Ausgaben/Einnahmen; **Tags mit und/oder/nicht und Klammern kombinieren**; Vergleich mit der Vorperiode; Torte nach Tag/Empfänger/Konto/Wochentag/Monat; gestapelter Verlauf; **Sankey-Geldfluss** Einnahmen → Kategorien → Empfänger (+ gespart / aus Rücklagen); Einnahmen-vs.-Ausgaben-Balken mit Saldo; Kalender-Heatmap; Top-Empfänger; Antippen filtert die Buchungsliste; Auswertungen speichern (werden synchronisiert); CSV-Export |

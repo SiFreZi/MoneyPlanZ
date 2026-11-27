@@ -1,5 +1,5 @@
 // Offline app shell. Bump VERSION on every deployment so clients pick up the new files.
-const VERSION = 'mpz-0.3.7';
+const VERSION = 'mpz-0.3.8';
 const SHARE_CACHE = 'mpz-share';
 const SHARED_FILE = new URL('./__shared-file__', self.location.href).href;
 const SHARED_META = new URL('./__shared-meta__', self.location.href).href;
@@ -7,7 +7,7 @@ const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/ctx.js', 'js/util.js', 'js/model.js', 'js/engine.js', 'js/chart.js', 'js/store.js', 'js/crypto.js',
   'js/sync.js', 'js/xml.js', 'js/importers.js', 'js/forms.js', 'js/views-main.js', 'js/views-more.js',
-  'js/views-settings.js', 'js/demo.js', 'js/tagexpr.js', 'js/analysis.js', 'js/viz.js', 'js/views-analysis.js',
+  'js/views-settings.js', 'js/demo.js', 'js/tagexpr.js', 'js/analysis.js', 'js/viz.js', 'js/views-analysis.js', 'js/views-search.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/maskable-512.png', 'icons/apple-touch-icon.png',
 ];
 

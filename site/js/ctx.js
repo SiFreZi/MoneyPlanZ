@@ -4,7 +4,7 @@ import { allTags } from './engine.js';
 import { mountChart, PALETTE } from './chart.js';
 import * as kv from './store.js';
 
-export const APP_VERSION = '0.3.7';
+export const APP_VERSION = '0.3.8';
 
 export const app = {
   state: emptyState(),
@@ -142,6 +142,7 @@ export function render() {
   }
   root.innerHTML = html;
   mountCharts(root);
+  v.onRender?.(root);
   for (const el of document.querySelectorAll('[data-nav]')) el.classList.toggle('active', el.dataset.nav === (v.nav || app.view));
   renderSyncBadge();
   const modal = document.getElementById('modal');

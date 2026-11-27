@@ -5,9 +5,10 @@ import { openTx } from './forms.js';
 import './views-main.js';
 import './views-more.js';
 import './views-analysis.js';
+import './views-search.js';
 import { initSync, scheduleSync, doSync, beginImport } from './views-settings.js';
 
-const VIEWS = ['home', 'tx', 'plan', 'forecast', 'analysis', 'budgets', 'goals', 'accounts', 'import', 'settings', 'more'];
+const VIEWS = ['home', 'tx', 'plan', 'forecast', 'analysis', 'budgets', 'goals', 'accounts', 'import', 'search', 'settings', 'more'];
 
 function routeFromHash() {
   const [view, id] = location.hash.replace(/^#/, '').split('/');
@@ -26,6 +27,11 @@ acts.go = (d) => {
 };
 acts.quickAdd = () => openTx();
 acts.sync = () => doSync({ manual: true });
+
+// Filter inputs live in a state bag per view: data-scope="srch" -> app.ui.srch, else app.ui.txf.
+function filterSelector(d) {
+  return `[data-filter="${d.filter}"]${d.scope ? `[data-scope="${d.scope}"]` : ':not([data-scope])'}`;
+}
 
 document.addEventListener('click', (ev) => {
   const el = ev.target.closest('[data-act]');
@@ -59,11 +65,13 @@ document.addEventListener('input', (ev) => {
   }
   const flt = ev.target.closest('[data-filter]');
   if (flt && flt.type === 'search') {
-    app.ui.txf[flt.dataset.filter] = flt.value;
+    const store = (app.ui[flt.dataset.scope || 'txf'] ||= {});
+    store[flt.dataset.filter] = flt.value;
     clearTimeout(app.ui.searchTimer);
     app.ui.searchTimer = setTimeout(() => {
       render();
-      const s = document.querySelector('[data-filter="q"]');
+      const sel = filterSelector(flt.dataset);
+      const s = document.querySelector(sel);
       if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
     }, 250);
   }
@@ -75,7 +83,12 @@ document.addEventListener('change', (ev) => {
     Promise.resolve(acts[el.dataset.change](el.dataset, el, ev)).catch((e) => { console.error(e); toast(e.message || String(e), 'bad'); });
     return;
   }
-  if (el.dataset.filter && el.type !== 'search') { app.ui.txf[el.dataset.filter] = el.value; render(); return; }
+  if (el.dataset.filter && el.type !== 'search') {
+    const store = (app.ui[el.dataset.scope || 'txf'] ||= {});
+    store[el.dataset.filter] = el.value;
+    render();
+    return;
+  }
   if (el.dataset.pref) { app.prefs[el.dataset.pref] = el.checked; savePrefs(); render(); return; }
   const f = el.closest('form[data-live]');
   if (f && lives[f.dataset.live]) lives[f.dataset.live](f);
@@ -85,6 +98,10 @@ document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && !document.getElementById('modal').hidden) closeModal();
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
   if (!typing && document.getElementById('modal').hidden && (ev.key === 'n' || ev.key === '+')) { ev.preventDefault(); openTx(); }
+  if (!typing && document.getElementById('modal').hidden && (ev.key === '/' || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k'))) {
+    ev.preventDefault();
+    acts.search();
+  }
 });
 
 window.addEventListener('popstate', () => {
