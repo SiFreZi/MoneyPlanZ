@@ -1,5 +1,8 @@
 // Offline app shell. Bump VERSION on every deployment so clients pick up the new files.
-const VERSION = 'mpz-0.3.0';
+const VERSION = 'mpz-0.3.1';
+const SHARE_CACHE = 'mpz-share';
+const SHARED_FILE = new URL('./__shared-file__', self.location.href).href;
+const SHARED_META = new URL('./__shared-meta__', self.location.href).href;
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/ctx.js', 'js/util.js', 'js/model.js', 'js/engine.js', 'js/chart.js', 'js/store.js', 'js/crypto.js',
@@ -13,12 +16,34 @@ self.addEventListener('install', (e) => {
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SHARE_CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
+// Receives files shared from other apps (Web Share Target). The file is parked in a
+// cache entry so the app can pick it up after the redirect, even on a cold start.
+async function handleShare(request) {
+  const redirect = (state) => Response.redirect(new URL(`./?share-target=${state}`, self.location.href), 303);
+  try {
+    const form = await request.formData();
+    const file = form.getAll('files').find((f) => f instanceof File && f.size > 0);
+    if (!file) return redirect('empty');
+    if (file.size > 25 * 1024 * 1024) return redirect('toolarge');
+    const cache = await caches.open(SHARE_CACHE);
+    await cache.put(SHARED_FILE, new Response(file, { headers: { 'Content-Type': file.type || 'application/octet-stream' } }));
+    await cache.put(SHARED_META, new Response(JSON.stringify({ name: file.name, type: file.type }), { headers: { 'Content-Type': 'application/json' } }));
+    return redirect('file');
+  } catch {
+    return redirect('error');
+  }
+}
+
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
+  if (e.request.method === 'POST' && url.origin === location.origin && url.pathname.endsWith('/share-target')) {
+    e.respondWith(handleShare(e.request));
+    return;
+  }
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return;
   // Network first (fresh after a deploy), cache as offline fallback.
   e.respondWith(

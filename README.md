@@ -23,7 +23,7 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Budgets | z. B. *Taschengeld 200 € / Monat* für `#taschengeld`; Rest, frei verfügbar, pro Tag; Übertrag; Monatsbeginn frei wählbar; optional in der Prognose eingeplant |
 | Sparziele | Zielbetrag + optional Datum auf einem Konto; „erreicht am“ aus der Prognose, nötige Monatsrate |
 | Kredite | Annuität aus Restschuld, Zins, Rate (oder Laufzeit → Rate); Enddatum, Zinsen gesamt/offen, Tilgungsplan, Sondertilgungen; Raten erscheinen in der Prognose |
-| Import | CSV (Spalten automatisch erkannt, Zuordnung je Bank gemerkt, UTF-8 oder Windows-1252), CAMT.052/053/054, MT940 |
+| Import | CSV (Spalten automatisch erkannt, Zuordnung je Bank gemerkt, UTF-8 oder Windows-1252), CAMT.052/053/054, MT940; auf Android Kontoauszüge direkt aus der Banking-App an MoneyPlanZ teilen (Share Target) |
 | Import-Abgleich | Duplikate werden übersprungen; auf dem Handy erfasste Buchungen werden verknüpft statt doppelt angelegt; geplante Buchungen (±6 Tage, ±10 %) werden als erledigt markiert; Gegenseite einer Umbuchung wird erkannt; Regeln setzen Tags |
 | Sync | Server-Sync über Netlify Function + Netlify Blobs **oder** verschlüsselte Sync-Datei (Teilen/Einlesen) |
 

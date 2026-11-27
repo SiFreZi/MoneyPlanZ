@@ -1,11 +1,11 @@
-import { app, acts, forms, lives, render, go, closeModal, toast, savePrefs, syncChips } from './ctx.js';
+import { app, acts, forms, lives, render, go, closeModal, toast, savePrefs, syncChips, accounts } from './ctx.js';
 import { normalizeState, compact } from './model.js';
 import * as kv from './store.js';
 import { openTx } from './forms.js';
 import './views-main.js';
 import './views-more.js';
 import './views-analysis.js';
-import { initSync, scheduleSync, doSync } from './views-settings.js';
+import { initSync, scheduleSync, doSync, beginImport } from './views-settings.js';
 
 const VIEWS = ['home', 'tx', 'plan', 'forecast', 'analysis', 'budgets', 'goals', 'accounts', 'import', 'settings', 'more'];
 
@@ -89,6 +89,39 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 
 app.onChange = () => { savePrefs(); scheduleSync(); };
 
+const SHARE_CACHE = 'mpz-share';
+const SHARED_FILE = './__shared-file__';
+const SHARED_META = './__shared-meta__';
+
+async function takeSharedFile() {
+  if (!('caches' in window)) return null;
+  try {
+    const cache = await caches.open(SHARE_CACHE);
+    const [data, metaRes] = await Promise.all([cache.match(SHARED_FILE), cache.match(SHARED_META)]);
+    if (!data) return null;
+    const meta = metaRes ? await metaRes.json().catch(() => ({})) : {};
+    const blob = await data.blob();
+    const file = new File([blob], meta.name || 'kontoauszug', { type: meta.type || blob.type || 'application/octet-stream' });
+    await Promise.all([cache.delete(SHARED_FILE), cache.delete(SHARED_META)]);
+    return file;
+  } catch { return null; }
+}
+
+async function handleShareTarget() {
+  const query = new URLSearchParams(location.search);
+  if (!query.has('share-target')) return;
+  const state = query.get('share-target');
+  history.replaceState(null, '', location.pathname + location.hash);
+  if (state === 'empty') { toast('Im Teilen-Vorgang war keine Datei', 'warn'); return; }
+  if (state === 'toolarge') { toast('Die Datei ist zu groß (max. 25 MB)', 'bad'); return; }
+  if (state === 'error') { toast('Die geteilte Datei konnte nicht gelesen werden', 'bad'); return; }
+  const file = await takeSharedFile();
+  if (!file) { toast('Geteilte Datei nicht gefunden', 'bad'); return; }
+  go('import');
+  if (!accounts().length) { toast('Lege zuerst ein Konto an und teile die Datei dann erneut', 'warn'); return; }
+  await beginImport(file);
+}
+
 async function init() {
   const [state, prefs] = await Promise.all([kv.get('state'), kv.get('prefs')]);
   if (state) app.state = compact(normalizeState(state));
@@ -96,6 +129,7 @@ async function init() {
   routeFromHash();
   render();
   if (app.ui.openAdd) { app.ui.openAdd = false; openTx(); }
+  await handleShareTarget();
   if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
   await initSync();
   doSync();

@@ -13,7 +13,7 @@ import {
 } from './importers.js';
 import { demoState } from './demo.js';
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.2.1';
 
 // ---------- sync controller ----------
 
@@ -399,6 +399,7 @@ app.views.import = {
         <label class="field"><span>In Konto</span><select data-change="impAccount">${accountOptions(imp.accountId || app.prefs.lastAccountId)}</select></label>
         <label class="btn primary">Datei wählen …<input type="file" accept=".csv,.txt,.xml,.sta,.mt940,.940" hidden data-change="impFile"></label>
         <p class="muted small">Die Datei wird nur in diesem Browser gelesen. Doppelte Zeilen werden erkannt, Handy-Einträge und geplante Buchungen automatisch zugeordnet.</p>
+        <p class="muted small">Tipp (Android): In der Banking-App „Teilen“ wählen und MoneyPlanZ als Ziel – der Import startet dann direkt.</p>
       </section>`;
     }
     if (imp.step === 'map') {
@@ -444,10 +445,8 @@ app.views.import = {
 acts.impAccount = (d, el) => { app.ui.imp = { ...(app.ui.imp || { step: 'file' }), accountId: el.value }; };
 acts.impReset = () => { app.ui.imp = null; render(); };
 
-acts.impFile = async (d, el) => {
-  const file = el.files?.[0];
-  el.value = '';
-  if (!file) return;
+export async function beginImport(file) {
+  if (!accounts().length) { toast('Lege zuerst ein Konto an', 'warn'); return false; }
   const text = await readFileText(file);
   const accountId = app.ui.imp?.accountId || app.prefs.lastAccountId || accounts()[0].id;
   const format = detectFormat(file.name, text);
@@ -470,7 +469,14 @@ acts.impFile = async (d, el) => {
     }
     app.ui.imp = imp;
     render();
-  } catch (e) { toast(e.message, 'bad'); }
+    return true;
+  } catch (e) { toast(e.message, 'bad'); return false; }
+}
+
+acts.impFile = async (d, el) => {
+  const file = el.files?.[0];
+  el.value = '';
+  if (file) await beginImport(file);
 };
 
 acts.impHeader = (d, el) => {
