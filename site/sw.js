@@ -1,5 +1,5 @@
 // Offline app shell. Bump VERSION on every deployment so clients pick up the new files.
-const VERSION = 'mpz-0.3.2';
+const VERSION = 'mpz-0.3.4';
 const SHARE_CACHE = 'mpz-share';
 const SHARED_FILE = new URL('./__shared-file__', self.location.href).href;
 const SHARED_META = new URL('./__shared-meta__', self.location.href).href;

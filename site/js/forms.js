@@ -8,8 +8,18 @@ import {
   budgetStatus, matchesBudget, scheduleDates, amortize, annuityPayment, balancesAt, planned,
 } from './engine.js';
 import { parseDate } from './importers.js';
+import { COLORS } from './viz.js';
 
+const PRESET_COLORS = COLORS;
 const row = (label, field, cls = '') => `<label class="field ${cls}"><span>${label}</span>${field}</label>`;
+const colorField = (value) => `<div class="field"><span>Farbe</span>
+  <div class="color-row">
+    <input type="color" name="color" value="${value}" aria-label="Eigene Farbe">
+    <div class="color-presets">
+      ${PRESET_COLORS.map((c) => `<button type="button" class="color-swatch${c === value.toLowerCase() ? ' on' : ''}" data-act="pickColor" data-color="${c}" style="--c:${c}" title="${c}" aria-label="Farbe ${c}"></button>`).join('')}
+    </div>
+  </div>
+</div>`;
 const amountInput = (name, cents, attrs = '') =>
   `<input name="${name}" inputmode="decimal" autocomplete="off" value="${cents ? centsToInput(Math.abs(cents)) : ''}" placeholder="0,00" ${attrs}>`;
 const del = (act, id) => (id ? `<button type="button" class="btn danger ghost" data-act="${act}" data-id="${id}">Löschen</button>` : '');
@@ -218,8 +228,8 @@ export function openAccount(id) {
       ${row('Typ', `<select name="type">${options(ACCOUNT_TYPES, a.type)}</select>`)}
       ${row('Kontostand heute (€)', `<input name="balance" inputmode="decimal" value="${centsToInput(bal)}" required>`)}
       ${row('IBAN (für Import, optional)', `<input name="iban" value="${esc(a.iban || '')}" placeholder="DE…">`)}
-      ${row('Farbe', `<input type="color" name="color" value="${a.color || '#4f8cff'}">`)}
     </div>
+    ${colorField(a.color || '#4f8cff')}
     <label class="check"><input type="checkbox" name="excludeFromTotal"${a.excludeFromTotal ? ' checked' : ''}> nicht in Gesamtsumme einrechnen</label>
     <label class="check"><input type="checkbox" name="archived"${a.archived ? ' checked' : ''}> archiviert (ausblenden)</label>
     <p class="muted small">Der Kontostand wird als Startwert gespeichert; spätere Buchungen verändern ihn.</p>
@@ -247,6 +257,12 @@ forms.account = (f) => {
   toast('Konto gespeichert');
 };
 
+acts.pickColor = (d, el) => {
+  const f = el.closest('form');
+  if (!f) return;
+  f.elements.color.value = d.color;
+  for (const b of f.querySelectorAll('.color-swatch')) b.classList.toggle('on', b.dataset.color === d.color);
+};
 acts.newAccount = () => openAccount();
 acts.editAccount = (d) => openAccount(d.id);
 acts.delAccount = (d) => {

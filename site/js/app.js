@@ -53,6 +53,10 @@ document.addEventListener('input', (ev) => {
   const f = ev.target.closest('form[data-live]');
   if (f && lives[f.dataset.live]) lives[f.dataset.live](f);
   else if (f && ev.target.matches('[data-tags]')) syncChips(f);
+  if (ev.target.matches('input[type=color]')) {
+    const f = ev.target.closest('form');
+    if (f) for (const b of f.querySelectorAll('.color-swatch')) b.classList.toggle('on', b.dataset.color === ev.target.value);
+  }
   const flt = ev.target.closest('[data-filter]');
   if (flt && flt.type === 'search') {
     app.ui.txf[flt.dataset.filter] = flt.value;

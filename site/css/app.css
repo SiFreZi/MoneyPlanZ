@@ -120,6 +120,12 @@ input, select, textarea { font: inherit; color: var(--text); background: var(--b
 input:focus, select:focus, textarea:focus { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); border-color: var(--accent); }
 input[type=checkbox], input[type=radio] { width: auto; accent-color: var(--accent); }
 input[type=color] { padding: .15rem; height: 2.5rem; }
+.color-row { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+.color-row input[type=color] { width: 3rem; flex: none; }
+.color-presets { display: flex; flex-wrap: wrap; gap: .35rem; }
+.color-swatch { width: 1.9rem; height: 1.9rem; padding: 0; border-radius: 50%; border: 2px solid transparent; background: var(--c); cursor: pointer; }
+.color-swatch:hover { transform: scale(1.08); }
+.color-swatch.on { border-color: var(--text); box-shadow: 0 0 0 2px var(--bg); }
 .field { display: flex; flex-direction: column; gap: .25rem; margin-bottom: .7rem; }
 .field > span { font-size: .8rem; color: var(--muted); }
 .check { display: flex; align-items: center; gap: .45rem; margin: .4rem 0; cursor: pointer; }
