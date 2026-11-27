@@ -234,9 +234,11 @@ export function budgetStatus(state, b, today, realized = realizedKeys(state)) {
   const available = b.amount + rollover;
   const remaining = available - spent;
   const daysLeft = diffDays(today, p.end) + 1;
+  const daysTotal = diffDays(p.start, p.end) + 1;
+  const elapsed = daysTotal > 0 ? Math.max(0, Math.min(1, (daysTotal - daysLeft + 1) / daysTotal)) : 0;
   return {
     period: p, spent, planned: plannedAmt, plannedItems, rollover, available, remaining,
-    free: remaining - plannedAmt, daysLeft, perDay: daysLeft > 0 ? Math.floor(remaining / daysLeft) : 0,
+    free: remaining - plannedAmt, daysLeft, daysTotal, elapsed, perDay: daysLeft > 0 ? Math.floor(remaining / daysLeft) : 0,
     ratio: available > 0 ? spent / available : spent > 0 ? 1 : 0,
   };
 }

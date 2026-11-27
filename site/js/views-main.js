@@ -38,7 +38,9 @@ export function budgetBar(st) {
   const pct = Math.max(0, Math.min(100, Math.round(st.ratio * 100)));
   const plannedPct = st.available > 0 ? Math.max(0, Math.min(100 - pct, Math.round((st.planned / st.available) * 100))) : 0;
   const cls = st.remaining < 0 ? 'bad' : st.free < 0 || st.ratio > 0.85 ? 'warn' : 'ok';
-  return `<div class="bar ${cls}"><i style="width:${pct}%"></i><i class="pl" style="width:${plannedPct}%"></i></div>`;
+  const elapsedPct = Math.round((st.elapsed ?? 0) * 100);
+  const tip = `Zeitraum zu ${elapsedPct} % vorbei · ${st.daysLeft} von ${st.daysTotal} Tagen übrig`;
+  return `<div class="bar-wrap"><div class="bar ${cls}"><i style="width:${pct}%"></i><i class="pl" style="width:${plannedPct}%"></i></div>${st.elapsed != null ? `<span class="bar-mark" style="left:${elapsedPct}%" data-tip="${tip}" title="${tip}"></span>` : ''}</div>`;
 }
 
 // ---------- home ----------
