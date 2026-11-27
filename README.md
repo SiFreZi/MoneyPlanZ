@@ -1,0 +1,157 @@
+# MoneyPlanZ
+
+Persönliche Finanz-App als PWA: Konten, Buchungen, wiederkehrende Zahlungen, Tags,
+Umbuchungen, Budgets, Sparziele, Kredite, Kontostand-Prognose und Bankimport.
+Läuft im Browser auf Handy und PC, ohne Framework und ohne Build-Schritt.
+
+Die Daten liegen lokal im Browser (IndexedDB). Der Sync ist Ende-zu-Ende
+verschlüsselt, der Server sieht nur Chiffretext.
+
+> Hinweis: Einige interne Bezeichner (IndexedDB, Daten- und Tresor-Format,
+> Blob-Store, Salt) verwenden weiterhin `finanzplan`, damit bestehende Daten,
+> Sicherungen und Tresore nach der Umbenennung weiter funktionieren.
+
+## Funktionen
+
+| Bereich | Was es kann |
+|---|---|
+| Konten | Giro, Spar, Bargeld, Kreditkarte, Depot; Kontostand heute eingeben, archivieren, aus Summe ausnehmen |
+| Buchungen | Ausgabe / Einnahme / Umbuchung, Tags, Notiz; Schnellerfassung über ＋ (Taste `N` am PC) |
+| Planung | Wiederkehrend alle *n* Tage/Wochen/Monate/Jahre, Enddatum, einzelne Termine auslassen, pausieren; Monatskalender |
+| Prognose | Kontostand je Konto und gesamt für 3 M bis 10 J; gebucht durchgezogen, geplant gestrichelt; Tiefpunkt-Warnung; Monatstabelle |
+| Auswertung | Zeitraum (auch künftig mit geplanten Buchungen), Konten, Ausgaben/Einnahmen; **Tags mit und/oder/nicht und Klammern kombinieren**; Vergleich mit der Vorperiode; Torte nach Tag/Empfänger/Konto/Wochentag/Monat; gestapelter Verlauf; **Sankey-Geldfluss** Einnahmen → Kategorien → Empfänger (+ gespart / aus Rücklagen); Einnahmen-vs.-Ausgaben-Balken mit Saldo; Kalender-Heatmap; Top-Empfänger; Antippen filtert die Buchungsliste; Auswertungen speichern (werden synchronisiert); CSV-Export |
+| Budgets | z. B. *Taschengeld 200 € / Monat* für `#taschengeld`; Rest, frei verfügbar, pro Tag; Übertrag; Monatsbeginn frei wählbar; optional in der Prognose eingeplant |
+| Sparziele | Zielbetrag + optional Datum auf einem Konto; „erreicht am“ aus der Prognose, nötige Monatsrate |
+| Kredite | Annuität aus Restschuld, Zins, Rate (oder Laufzeit → Rate); Enddatum, Zinsen gesamt/offen, Tilgungsplan, Sondertilgungen; Raten erscheinen in der Prognose |
+| Import | CSV (Spalten automatisch erkannt, Zuordnung je Bank gemerkt, UTF-8 oder Windows-1252), CAMT.052/053/054, MT940 |
+| Import-Abgleich | Duplikate werden übersprungen; auf dem Handy erfasste Buchungen werden verknüpft statt doppelt angelegt; geplante Buchungen (±6 Tage, ±10 %) werden als erledigt markiert; Gegenseite einer Umbuchung wird erkannt; Regeln setzen Tags |
+| Sync | Server-Sync über Netlify Function + Netlify Blobs **oder** verschlüsselte Sync-Datei (Teilen/Einlesen) |
+
+## Hosting
+
+### Variante A: nur Netlify Drop (ohne Server-Sync)
+
+1. <https://app.netlify.com/drop> öffnen.
+2. Den Ordner **`site`** hineinziehen. Nur diesen Ordner, nicht den ganzen Projektordner.
+3. Die angezeigte `https://….netlify.app`-Adresse auf dem Handy öffnen, dann
+   „Zum Startbildschirm hinzufügen“ bzw. „App installieren“.
+
+Ohne Function zeigt die App „Server-Sync: nicht verfügbar“. Zwischen den Geräten
+synchronisierst du dann per **Sync-Datei**: Einstellungen → „Sync-Datei erstellen /
+teilen“, auf dem anderen Gerät „Sync-Datei einlesen“. Beim Einlesen werden die Daten
+zusammengeführt, es wird nichts überschrieben.
+
+### Variante B: mit Server-Sync (Netlify CLI, ohne Git)
+
+Einmalig im Projektordner (Node.js nötig):
+
+```powershell
+cd C:\Git\MoneyPlanZ
+npm install
+npx -y netlify-cli login
+npx -y netlify-cli deploy --prod --site <name-der-drop-seite>
+```
+
+`<name-der-drop-seite>` ist der Projektname aus Variante A, z. B. `fluffy-unicorn-123`.
+Ohne `--site` fragt die CLI, ob eine bestehende Seite verknüpft oder eine neue angelegt
+werden soll. Danach reicht für jede neue Version `npm run deploy`.
+
+Hochgeladen werden `site/` als Website und `netlify/functions/sync/` als Function unter
+`/api/sync` (siehe `netlify.toml`). Netlify Blobs stellt Netlify automatisch bereit.
+Die App erkennt den Endpunkt von selbst und schaltet auf automatischen Sync um. Der
+Sync läuft 2,5 s nach jeder Änderung, beim Öffnen und beim Zurückkehren in die App.
+
+Die CLI legt einen Ordner `.netlify/` mit der Seiten-ID an. Er enthält nur lokale
+Verknüpfungsdaten, keine Finanzdaten.
+
+## Tag-Ausdrücke in der Auswertung
+
+| Schreibweise | Bedeutung |
+|---|---|
+| `lebensmittel oder restaurant` (auch `\|`, `,`) | mindestens einer der Tags |
+| `taschengeld und kino` (auch `&`, `+`, oder einfach `taschengeld kino`) | beide Tags |
+| `nicht urlaub` (auch `ohne`, `!`) | Tag fehlt |
+| `(auto oder kredit) und nicht versicherung` | Klammern bestimmen die Reihenfolge |
+| `urlaub*` | alle Tags, die mit „urlaub“ beginnen |
+| `nicht *` | Buchungen ohne Tag |
+
+Vorrang: `nicht` vor `und` vor `oder`. Unter dem Eingabefeld steht, wie der Ausdruck
+gelesen wurde, oder eine Fehlermeldung. Tippst du auf einen Tag-Chip, wird er mit dem
+gewählten Verknüpfer (und / oder / und nicht) angehängt. Steht vorne eine Oder-Gruppe,
+wird sie dabei automatisch eingeklammert.
+
+In Torte und Sankey zählt jede Buchung beim **ersten** Tag. Mit „Tag (jeder, mehrfach)“
+zählt sie bei jedem ihrer Tags; die Anteile ergeben dann mehr als 100 %. Das
+Sankey-Diagramm und die Balken „Einnahmen & Ausgaben“ zeigen ohne Tag-Filter den gesamten
+Geldfluss. Mit Tag-Filter zeigt das Sankey nur die Auswahl.
+
+## Sync einrichten
+
+1. Gerät 1: Einstellungen → **Neuen Tresor anlegen**. Die Tresor-ID notieren und eine
+   Passphrase wählen (mindestens 10 Zeichen, am besten ein Satz).
+2. Gerät 2: Einstellungen → **Mit Tresor verbinden** → Tresor-ID und Passphrase eingeben.
+
+> ⚠️ Ohne Tresor-ID **und** Passphrase lassen sich die Daten auf dem Server nicht mehr
+> lesen, auch nicht vom Betreiber. Für den Notfall: Einstellungen → „JSON-Sicherung
+> exportieren“. Diese Datei ist unverschlüsselt, also sicher aufbewahren.
+
+### Wie die Verschlüsselung funktioniert
+
+- PBKDF2-SHA256 mit 600 000 Runden leitet aus Passphrase und Salt `finanzplan/v1/<Tresor-ID>`
+  512 Bit ab.
+  - Die ersten 256 Bit sind der **AES-256-GCM-Schlüssel**. Er ist nicht exportierbar und
+    verlässt das Gerät nie.
+  - Die zweiten 256 Bit sind das **Zugangs-Token**. Der Server speichert den Tresor unter
+    `SHA-256(Token)` und prüft nur, ob das Token passt.
+- Gespeichert wird `{ vault, iv, ct }`. Die Daten sind vorher mit gzip komprimiert. Die
+  Tresor-ID ist als *additional data* an den Chiffretext gebunden. Bei jedem Speichern wird
+  ein neuer Zufalls-IV verwendet.
+- Konflikte: Der Upload ist bedingt (`onlyIfNew` bzw. `onlyIfMatch` mit ETag). Hat inzwischen
+  ein anderes Gerät geschrieben, wird zuerst neu geladen und zusammengeführt. Das
+  Zusammenführen geschieht pro Datensatz (neueste Änderung gewinnt). Gelöschte Einträge
+  bleiben als Grabstein erhalten, damit sie nicht wieder auftauchen.
+- „Auf diesem Gerät merken“ legt den nicht exportierbaren Schlüssel in der IndexedDB ab.
+  Ohne diese Option wird die Passphrase nach jedem Neustart abgefragt.
+
+## Lokal testen
+
+```powershell
+npm test            # 36 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt, Tag-Ausdrücke, Auswertung
+npm run dev         # http://localhost:8787  mit /api/sync (Daten in dev/.data/)
+npm run dev:drop    # http://localhost:8788  ohne /api/sync (wie Netlify Drop)
+```
+
+Zum Ausprobieren des Imports gibt es eine Beispieldatei:
+`dev/samples/sparkasse-1252.csv` (Sparkasse-Format, Windows-1252).
+
+## Aufbau
+
+```
+site/                   ← das ist die Website (wird gedroppt / deployt)
+  index.html, css/, icons/, manifest.webmanifest, sw.js, _headers
+  js/util.js            Datum (UTC), Geld (Cent), Hash
+  js/model.js           Datenmodell, Grabsteine, Zusammenführen
+  js/engine.js          Wiederholungen, Prognose, Budgets, Kredite, Ziele
+  js/importers.js       CSV / CAMT / MT940, Regeln, Abgleich
+  js/crypto.js          PBKDF2 + AES-GCM
+  js/sync.js            Abruf / Zusammenführen / bedingter Upload
+  js/tagexpr.js         Tag-Ausdrücke (und / oder / nicht / Klammern / *)
+  js/analysis.js        Zeiträume, Gruppierung, Verlauf, Sankey-Modell
+  js/viz.js             SVG: Torte, Balken, Heatmap, Sankey, Tooltip
+  js/*.js (ctx, forms, views-*, app, chart, demo)  Oberfläche
+netlify/functions/sync/ sync.mjs (Netlify-Einstieg) + handler.mjs (Logik, testbar)
+dev/                    lokaler Server, Icon-Generator, Beispiel-CSV
+test/                   node:test
+```
+
+Nach einer Änderung an `site/` die Konstante `VERSION` in `site/sw.js` erhöhen. Dann
+zeigen installierte Apps „Neue Version verfügbar“.
+
+## Grenzen
+
+- Keine direkte Bankanbindung (FinTS/PSD2). Banken erlauben das nicht aus dem Browser.
+  Kontoauszüge werden als Datei importiert.
+- Eine Währung (EUR).
+- Kredite werden als monatliche Annuität gerechnet. Andere Tilgungsmodelle sind nicht
+  abgebildet.
+- Überfällige geplante Buchungen werden nur 30 Tage rückwirkend angezeigt und eingerechnet.

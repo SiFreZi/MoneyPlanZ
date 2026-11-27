@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#121722">
+  <meta name="color-scheme" content="dark light">
+  <meta name="referrer" content="no-referrer">
+  <title>MoneyPlanZ</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="css/app.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#home" data-act="go" data-view="home"><img src="icons/icon-192.png" alt=""><span>MoneyPlanZ</span></a>
+    <span class="spacer"></span>
+    <button id="sync-badge" class="sync-badge" data-act="go" data-view="settings">Lokal</button>
+  </header>
+  <nav class="side">
+    <a data-nav="home" data-act="go" data-view="home" href="#home">🏠 <span>Übersicht</span></a>
+    <a data-nav="tx" data-act="go" data-view="tx" href="#tx">🧾 <span>Buchungen</span></a>
+    <a data-nav="plan" data-act="go" data-view="plan" href="#plan">📅 <span>Planung</span></a>
+    <a data-nav="forecast" data-act="go" data-view="forecast" href="#forecast">📈 <span>Prognose</span></a>
+    <a data-nav="analysis" data-act="go" data-view="analysis" href="#analysis">📊 <span>Auswertung</span></a>
+    <a data-nav="budgets" data-act="go" data-view="budgets" href="#budgets">💶 <span>Budgets</span></a>
+    <a data-nav="goals" data-act="go" data-view="goals" href="#goals">🎯 <span>Ziele & Kredite</span></a>
+    <a data-nav="accounts" data-act="go" data-view="accounts" href="#accounts">🏦 <span>Konten</span></a>
+    <a data-nav="import" data-act="go" data-view="import" href="#import">📥 <span>Import</span></a>
+    <a data-nav="settings" data-act="go" data-view="settings" href="#settings">⚙️ <span>Sync & Einstellungen</span></a>
+  </nav>
+  <main id="view" class="view"></main>
+  <nav class="bottom">
+    <a data-nav="home" data-act="go" data-view="home" href="#home"><b>🏠</b>Übersicht</a>
+    <a data-nav="tx" data-act="go" data-view="tx" href="#tx"><b>🧾</b>Buchungen</a>
+    <button class="fab-inline" data-act="quickAdd" aria-label="Neue Buchung">＋</button>
+    <a data-nav="forecast" data-act="go" data-view="forecast" href="#forecast"><b>📈</b>Prognose</a>
+    <a data-nav="more" data-act="go" data-view="more" href="#more"><b>☰</b>Mehr</a>
+  </nav>
+  <button class="fab" data-act="quickAdd" aria-label="Neue Buchung" title="Neue Buchung (N)">＋</button>
+  <div id="modal" class="modal" hidden></div>
+  <div id="toasts" class="toasts" aria-live="polite"></div>
+  <noscript>Diese App benötigt JavaScript.</noscript>
+</body>
+</html>

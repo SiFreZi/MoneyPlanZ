@@ -1,0 +1,15 @@
+{
+  "name": "moneyplanz",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node dev/server.mjs",
+    "dev:drop": "node dev/server.mjs --port 8788 --no-api",
+    "test": "node --test test/engine.test.mjs test/import-sync.test.mjs test/analysis.test.mjs",
+    "deploy": "npx -y netlify-cli deploy --prod"
+  },
+  "dependencies": {
+    "@netlify/blobs": "^11.1.12"
+  }
+}

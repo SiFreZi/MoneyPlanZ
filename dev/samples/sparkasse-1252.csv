@@ -1,0 +1,5 @@
+"Auftragskonto";"Buchungstag";"Valutadatum";"Buchungstext";"Verwendungszweck";"Beguenstigter/Zahlungspflichtiger";"Kontonummer/IBAN";"BIC (SWIFT-Code)";"Betrag";"Waehrung";"Info"
+"DE02120300000000202051";"27.11.26";"27.11.26";"KARTENZAHLUNG";"Döner Kebab Haus";"Kebab Haus Müller";"";"";"-7,80";"EUR";"Umsatz gebucht"
+"DE02120300000000202051";"26.11.26";"26.11.26";"KARTENZAHLUNG";"REWE SAGT DANKE 4711";"REWE Markt GmbH";"";"";"-54,12";"EUR";"Umsatz gebucht"
+"DE02120300000000202051";"17.11.26";"17.11.26";"LASTSCHRIFT";"Abschlag Strom 11/2026";"Stadtwerke";"";"";"-85,00";"EUR";"Umsatz gebucht"
+"DE02120300000000202051";"16.11.26";"16.11.26";"KARTENZAHLUNG";"REWE SAGT DANKE 0815";"REWE Markt GmbH";"";"";"-61,20";"EUR";"Umsatz gebucht"

@@ -1,0 +1,19 @@
+{
+  "name": "MoneyPlanZ",
+  "short_name": "MoneyPlanZ",
+  "description": "Konten, Budgets, Sparziele und Kredite – mit Prognose. Daten lokal, Sync Ende-zu-Ende verschlüsselt.",
+  "lang": "de",
+  "start_url": "./#home",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0f131b",
+  "theme_color": "#121722",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "shortcuts": [
+    { "name": "Neue Buchung", "url": "./#add", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}

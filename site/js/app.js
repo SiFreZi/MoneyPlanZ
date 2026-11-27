@@ -1,0 +1,120 @@
+import { app, acts, forms, lives, render, go, closeModal, toast, savePrefs, syncChips } from './ctx.js';
+import { normalizeState, compact } from './model.js';
+import * as kv from './store.js';
+import { openTx } from './forms.js';
+import './views-main.js';
+import './views-more.js';
+import './views-analysis.js';
+import { initSync, scheduleSync, doSync } from './views-settings.js';
+
+const VIEWS = ['home', 'tx', 'plan', 'forecast', 'analysis', 'budgets', 'goals', 'accounts', 'import', 'settings', 'more'];
+
+function routeFromHash() {
+  const [view, id] = location.hash.replace(/^#/, '').split('/');
+  if (view === 'add') {
+    app.ui.openAdd = true;
+    history.replaceState(null, '', '#home');
+  }
+  app.view = VIEWS.includes(view) ? view : 'home';
+  app.params = id ? { id } : {};
+}
+
+acts.go = (d) => {
+  const params = {};
+  if (d.account) params.account = d.account;
+  go(d.view, params);
+};
+acts.quickAdd = () => openTx();
+acts.sync = () => doSync({ manual: true });
+
+document.addEventListener('click', (ev) => {
+  const el = ev.target.closest('[data-act]');
+  if (!el) {
+    if (ev.target.id === 'modal') closeModal();
+    return;
+  }
+  if (el.tagName === 'SELECT' || el.tagName === 'INPUT' && el.type !== 'button') return;
+  const fn = acts[el.dataset.act];
+  if (!fn) return;
+  ev.preventDefault();
+  ev.stopPropagation();
+  Promise.resolve(fn(el.dataset, el, ev)).catch((e) => { console.error(e); toast(e.message || String(e), 'bad'); });
+});
+
+document.addEventListener('submit', (ev) => {
+  const f = ev.target.closest('form[data-form]');
+  if (!f) return;
+  ev.preventDefault();
+  const fn = forms[f.dataset.form];
+  if (fn) Promise.resolve(fn(f, ev.submitter)).catch((e) => { console.error(e); toast(e.message || String(e), 'bad'); });
+});
+
+document.addEventListener('input', (ev) => {
+  const f = ev.target.closest('form[data-live]');
+  if (f && lives[f.dataset.live]) lives[f.dataset.live](f);
+  else if (f && ev.target.matches('[data-tags]')) syncChips(f);
+  const flt = ev.target.closest('[data-filter]');
+  if (flt && flt.type === 'search') {
+    app.ui.txf[flt.dataset.filter] = flt.value;
+    clearTimeout(app.ui.searchTimer);
+    app.ui.searchTimer = setTimeout(() => {
+      render();
+      const s = document.querySelector('[data-filter="q"]');
+      if (s) { s.focus(); s.setSelectionRange(s.value.length, s.value.length); }
+    }, 250);
+  }
+});
+
+document.addEventListener('change', (ev) => {
+  const el = ev.target;
+  if (el.dataset.change && acts[el.dataset.change]) {
+    Promise.resolve(acts[el.dataset.change](el.dataset, el, ev)).catch((e) => { console.error(e); toast(e.message || String(e), 'bad'); });
+    return;
+  }
+  if (el.dataset.filter && el.type !== 'search') { app.ui.txf[el.dataset.filter] = el.value; render(); return; }
+  if (el.dataset.pref) { app.prefs[el.dataset.pref] = el.checked; savePrefs(); render(); return; }
+  const f = el.closest('form[data-live]');
+  if (f && lives[f.dataset.live]) lives[f.dataset.live](f);
+});
+
+document.addEventListener('keydown', (ev) => {
+  if (ev.key === 'Escape' && !document.getElementById('modal').hidden) closeModal();
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+  if (!typing && document.getElementById('modal').hidden && (ev.key === 'n' || ev.key === '+')) { ev.preventDefault(); openTx(); }
+});
+
+window.addEventListener('popstate', () => { routeFromHash(); render(); });
+window.addEventListener('online', () => doSync());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') doSync(); });
+
+app.onChange = () => { savePrefs(); scheduleSync(); };
+
+async function init() {
+  const [state, prefs] = await Promise.all([kv.get('state'), kv.get('prefs')]);
+  if (state) app.state = compact(normalizeState(state));
+  if (prefs) Object.assign(app.prefs, prefs);
+  routeFromHash();
+  render();
+  if (app.ui.openAdd) { app.ui.openAdd = false; openTx(); }
+  if (navigator.storage?.persist) navigator.storage.persist().catch(() => {});
+  await initSync();
+  doSync();
+  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+    navigator.serviceWorker.register('sw.js').then((reg) => {
+      reg.addEventListener('updatefound', () => {
+        const nw = reg.installing;
+        nw?.addEventListener('statechange', () => {
+          if (nw.state === 'installed' && navigator.serviceWorker.controller) {
+            const t = document.createElement('button');
+            t.className = 'toast update';
+            t.textContent = 'Neue Version verfügbar – tippen zum Neuladen';
+            t.onclick = () => location.reload();
+            document.getElementById('toasts').appendChild(t);
+          }
+        });
+      });
+    }).catch(() => {});
+  }
+}
+
+init();
