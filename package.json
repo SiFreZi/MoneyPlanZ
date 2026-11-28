@@ -1,12 +1,16 @@
 {
   "name": "moneyplanz",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.3.8",
   "type": "module",
   "scripts": {
     "dev": "node dev/server.mjs",
     "dev:drop": "node dev/server.mjs --port 8788 --no-api",
-    "test": "node --test test/engine.test.mjs test/import-sync.test.mjs test/analysis.test.mjs",
+    "test": "node --test test/engine.test.mjs test/import-sync.test.mjs test/analysis.test.mjs test/version.test.mjs",
+    "build": "npm test",
+    "release": "npm run build && node dev/version.mjs",
+    "bump": "node dev/version.mjs",
+    "predeploy": "npm run release",
     "deploy": "npx -y netlify-cli deploy --prod"
   },
   "dependencies": {

@@ -1,4 +1,4 @@
-// Offline app shell. Bump VERSION on every deployment so clients pick up the new files.
+// Offline app shell. VERSION is bumped by `npm run build` (dev/version.mjs), so every deploy gets a new cache.
 const VERSION = 'mpz-0.3.8';
 const SHARE_CACHE = 'mpz-share';
 const SHARED_FILE = new URL('./__shared-file__', self.location.href).href;

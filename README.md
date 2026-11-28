@@ -55,7 +55,8 @@ npx -y netlify-cli deploy --prod --site <name-der-drop-seite>
 
 `<name-der-drop-seite>` ist der Projektname aus Variante A, z. B. `fluffy-unicorn-123`.
 Ohne `--site` fragt die CLI, ob eine bestehende Seite verknüpft oder eine neue angelegt
-werden soll. Danach reicht für jede neue Version `npm run deploy`.
+werden soll. Danach reicht für jede neue Version `npm run deploy` – das erhöht vorher die
+Version (siehe [Version und Build](#version-und-build)).
 
 Hochgeladen werden `site/` als Website und `netlify/functions/sync/` als Function unter
 `/api/sync` (siehe `netlify.toml`). Netlify Blobs stellt Netlify automatisch bereit.
@@ -117,7 +118,10 @@ Geldfluss. Mit Tag-Filter zeigt das Sankey nur die Auswahl.
 ## Lokal testen
 
 ```powershell
-npm test            # 36 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt, Tag-Ausdrücke, Auswertung
+npm test            # 39 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt, Tag-Ausdrücke, Auswertung, Version
+npm run build       # dasselbe wie npm test – reiner Build ohne Nebenwirkungen (für CI)
+npm run release     # Build + Version erhöhen (Patch) und als v0.3.9 committen
+npm run bump        # nur Version erhöhen und committen; --minor / --major / --no-commit / --dry-run
 npm run dev         # http://localhost:8787  mit /api/sync (Daten in dev/.data/)
 npm run dev:drop    # http://localhost:8788  ohne /api/sync (wie Netlify Drop)
 ```
@@ -141,12 +145,22 @@ site/                   ← das ist die Website (wird gedroppt / deployt)
   js/viz.js             SVG: Torte, Balken, Heatmap, Sankey, Tooltip
   js/*.js (ctx, forms, views-*, app, chart, demo)  Oberfläche
 netlify/functions/sync/ sync.mjs (Netlify-Einstieg) + handler.mjs (Logik, testbar)
-dev/                    lokaler Server, Icon-Generator, Beispiel-CSV
+dev/                    lokaler Server, Version-Bump (version.mjs), Icon-Generator, Beispiel-CSV
 test/                   node:test
 ```
 
-Nach einer Änderung an `site/` die Konstante `VERSION` in `site/sw.js` erhöhen. Dann
-zeigen installierte Apps „Neue Version verfügbar“.
+### Version und Build
+
+`package.json` ist die Quelle der Version. Sie steht zusätzlich in `site/js/ctx.js`
+(`APP_VERSION`, Anzeige) und `site/sw.js` (`VERSION` = Cache-Name). `npm run build` prüft
+nur die Tests. `npm run release` ruft danach `dev/version.mjs` auf: der Patch-Teil wird
+erhöht, alle drei Dateien (plus `package-lock.json`) werden geschrieben und gemeinsam als
+`v<version>` committet. `npm run deploy` löst das über `predeploy` automatisch aus, damit
+kein Deploy mit alter Cache-Version rausgeht. Der Bump bricht ab, wenn in diesen Dateien
+noch uncommittete Änderungen stecken – dann erst committen oder `node dev/version.mjs
+--no-commit` benutzen (in CI z. B. `--no-commit`, da dort niemand committen will).
+
+Durch die neue `VERSION` zeigen installierte Apps „Neue Version verfügbar“.
 
 ## Grenzen
 
