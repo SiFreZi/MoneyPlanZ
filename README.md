@@ -126,6 +126,13 @@ Daten liegen aber je Server getrennt:
 3. Einmal **Jetzt synchronisieren** (oder die App neu öffnen): damit wird derselbe Tresor
    auf dem neuen Server angelegt.
 
+Für die JSON-Sicherung **und** für die verschlüsselte Sync-Datei fragt die App vor dem
+Einlesen, ob **zusammengeführt** (Standard: alles, was hier noch fehlt oder neuer ist, kommt
+dazu) oder **überschrieben** werden soll, und ob vorher automatisch eine Sicherung des
+aktuellen Stands angelegt wird. Danach steht in der Meldung, wie viele Buchungen
+dazugekommen sind, und die Buchungsliste öffnet sich ungefiltert – so ist sofort sichtbar,
+ob die Datei den erwarteten Stand hatte.
+
 Danach nicht mehr beide Adressen parallel benutzen – sonst laufen zwei getrennte Stände
 auseinander. Netlify bleibt unverändert nutzbar: `netlify.toml` veröffentlicht weiterhin
 `site/` und `netlify/functions/`, `.htaccess` und `api/sync.php` sind dort nur statische

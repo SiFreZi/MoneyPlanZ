@@ -92,6 +92,23 @@ export function merge(a, b) {
   return out;
 }
 
+// What `incoming` would add or change on the next merge. Used for the import summary,
+// so a stale backup file is visible instead of silently doing nothing.
+export function incomingStats(local, incoming) {
+  const added = {};
+  const updated = {};
+  for (const c of COLLECTIONS) {
+    added[c] = 0;
+    updated[c] = 0;
+    for (const [id, rec] of Object.entries(incoming[c] || {})) {
+      const cur = local[c]?.[id];
+      if (!cur) added[c]++;
+      else if (pick(cur, rec) === rec) updated[c]++;
+    }
+  }
+  return { added, updated };
+}
+
 export function fingerprint(state) {
   const o = {};
   for (const c of COLLECTIONS) o[c] = state[c];

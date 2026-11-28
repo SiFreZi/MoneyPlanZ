@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyState, upsert, live, merge, fingerprint } from '../site/js/model.js';
+import { emptyState, upsert, live, merge, fingerprint, incomingStats } from '../site/js/model.js';
 import {
   detectFormat, parseCsvText, detectHeader, guessMapping, csvToRows, parseCamt, parseMt940, prepareImport, commitImport, parseDate,
 } from '../site/js/importers.js';
@@ -130,6 +130,33 @@ test('import: other side of a booked transfer is linked, not double counted', ()
   assert.equal(prep[0].status, 'counter');
   commitImport(s, prep, upsert);
   assert.equal(live(s, 'transactions').length, 1);
+});
+
+test('backup import: missing records are added, newer ones win and are counted', () => {
+  const local = emptyState();
+  const acc = upsert(local, 'accounts', { name: 'Giro', opening: 0 });
+  const keep = upsert(local, 'transactions', { date: '2026-11-28', amount: -100, accountId: acc.id, payee: 'lokal' });
+
+  const file = emptyState();
+  file.accounts[acc.id] = { ...local.accounts[acc.id] };
+  file.transactions[keep.id] = { ...keep, payee: 'neu', updatedAt: keep.updatedAt + 5 };
+  file.transactions['tx-von-server-a'] = {
+    id: 'tx-von-server-a', date: '2026-11-28', amount: -900, accountId: acc.id, payee: 'von Server A', updatedAt: keep.updatedAt + 5,
+  };
+
+  const stats = incomingStats(local, file);
+  assert.equal(stats.added.transactions, 1);
+  assert.equal(stats.updated.transactions, 1);
+
+  const merged = merge(local, file);
+  assert.equal(live(merged, 'transactions').length, 2);
+  assert.equal(merged.transactions[keep.id].payee, 'neu');
+
+  // A stale copy of an existing record is neither counted nor applied.
+  const stale = emptyState();
+  stale.transactions[keep.id] = { ...keep, payee: 'veraltet', updatedAt: keep.updatedAt - 5 };
+  assert.equal(incomingStats(local, stale).updated.transactions, 0);
+  assert.equal(merge(local, stale).transactions[keep.id].payee, 'lokal');
 });
 
 test('vault ids are normalized', () => {

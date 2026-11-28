@@ -2,7 +2,7 @@ import {
   app, acts, forms, commit, render, openModal, closeModal, toast, confirmBox, formData, accountOptions, money, tagChips,
   accName, accounts, today, go, saveNow, savePrefs, applyTheme, downloadBlob, renderSyncBadge, APP_VERSION,
 } from './ctx.js';
-import { live, upsert, merge, normalizeState, emptyState, fingerprint, COLLECTIONS } from './model.js';
+import { live, upsert, merge, normalizeState, emptyState, incomingStats, COLLECTIONS } from './model.js';
 import { esc, fmtDate, fmtDateShort, parseTags } from './util.js';
 import * as kv from './store.js';
 import { newVaultId, normalizeVaultId, deriveKeys, encryptState, decryptEnvelope, readEnvelope } from './crypto.js';
@@ -260,7 +260,13 @@ acts.fileSyncImport = async (d, el) => {
   let env;
   try { env = readEnvelope(await readFileText(file)); } catch (e) { toast(e.message, 'bad'); return; }
   const s = app.sync;
-  if (s.cfg?.vaultId === env.vault && s.keys) return applyVaultFile(env, s.keys);
+  if (s.cfg?.vaultId === env.vault && s.keys) {
+    // Connected to this vault already: the file needs no passphrase.
+    try {
+      openImportChoice({ st: normalizeState(await decryptEnvelope(s.keys, env)), label: `Sync-Datei · Tresor ${env.vault}`, noun: 'Sync-Datei' });
+    } catch (e) { toast(e.message, 'bad'); }
+    return;
+  }
   app.ui.pendingEnv = env;
   openModal(`<form data-form="vaultFile" autocomplete="off"><h2>Sync-Datei entschlüsseln</h2>
     <p>Tresor <span class="mono">${esc(env.vault)}</span></p>
@@ -268,51 +274,126 @@ acts.fileSyncImport = async (d, el) => {
     ${!s.cfg ? '<label class="check"><input type="checkbox" name="adopt" checked> dieses Gerät mit dem Tresor verbinden (Passphrase merken)</label>' : ''}
     <div class="muted small" data-msg></div>
     <div class="actions"><span class="spacer"></span><button type="button" class="btn" data-act="closeModal">Abbrechen</button>
-      <button type="submit" class="btn primary">Einlesen</button></div></form>`);
+      <button type="submit" class="btn primary">Weiter</button></div></form>`);
 };
 
 forms.vaultFile = async (f) => {
   const v = formData(f);
   const env = app.ui.pendingEnv;
+  app.ui.pendingEnv = null;
+  if (!env) { closeModal(); return; }
   busy(f, true);
   try {
     const keys = await deriveKeys(env.vault, v.pw, env.kdf?.iterations);
-    await applyVaultFile(env, keys);
-    if (v.adopt) {
-      app.sync.keys = keys;
-      app.sync.cfg = { vaultId: env.vault, remember: true };
-      await saveCfg();
-    }
-    closeModal();
-    render();
+    const st = normalizeState(await decryptEnvelope(keys, env));
+    openImportChoice({
+      st,
+      label: `Sync-Datei · Tresor ${env.vault}`,
+      noun: 'Sync-Datei',
+      onApply: v.adopt ? async () => {
+        app.sync.keys = keys;
+        app.sync.cfg = { vaultId: env.vault, remember: true };
+        await saveCfg();
+        render();
+      } : null,
+    });
   } catch (e) {
     toast(e.message, 'bad');
   } finally { busy(f, false); }
 };
 
-async function applyVaultFile(env, keys) {
-  const remote = normalizeState(await decryptEnvelope(keys, env));
-  const before = fingerprint(app.state);
-  commit((s) => { const m = merge(s, remote); for (const c of COLLECTIONS) s[c] = m[c]; });
-  toast(before === fingerprint(app.state) ? 'Keine neuen Daten in der Datei' : 'Sync-Datei eingelesen und zusammengeführt');
+function downloadBackup() {
+  // exportedAt is ignored by normalizeState/merge; it only tells the other device how old the file is.
+  const data = { ...app.state, exportedAt: new Date().toISOString() };
+  downloadBlob(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }), `moneyplanz-backup-${today()}.json`);
 }
 
 acts.backupExport = () => {
-  downloadBlob(new Blob([JSON.stringify(app.state, null, 1)], { type: 'application/json' }), `moneyplanz-backup-${today()}.json`);
+  downloadBackup();
   toast('Achtung: Die Sicherung ist unverschlüsselt', 'warn');
 };
+
+function syncAfterImport() {
+  if (app.sync.cfg && app.sync.keys && app.sync.server) return doSync();
+  return null;
+}
+
+const backupDate = (iso) => (/^\d{4}-\d{2}-\d{2}/.test(iso || '') ? fmtDate(iso.slice(0, 10)) : null);
+const countTx = (n) => `${n} ${n === 1 ? 'Buchung' : 'Buchungen'}`;
 
 acts.backupImport = async (d, el) => {
   const file = el.files?.[0];
   el.value = '';
   if (!file) return;
+  let obj;
   try {
-    const obj = JSON.parse(await readFileText(file));
-    if (obj.format !== 'finanzplan') throw new Error('Keine MoneyPlanZ-Sicherung');
-    const st = normalizeState(obj);
-    commit((s) => { const m = merge(s, st); for (const c of COLLECTIONS) s[c] = m[c]; });
-    toast('Sicherung zusammengeführt');
-  } catch (e) { toast(e.message, 'bad'); }
+    obj = JSON.parse(await readFileText(file));
+  } catch {
+    toast('Datei ist kein gültiges JSON', 'bad');
+    return;
+  }
+  if (!obj || obj.format !== 'finanzplan') { toast('Keine MoneyPlanZ-Sicherung', 'bad'); return; }
+  openImportChoice({ st: normalizeState(obj), label: file.name, date: backupDate(obj.exportedAt) });
+};
+
+// One dialog for both import paths (JSON backup and encrypted sync file): they carry the
+// same state, so they ask the same question – merge or replace, and back up first.
+function openImportChoice({ st, label, date, noun = 'Sicherung', onApply = null }) {
+  app.ui.pendingImport = { st, date, noun, onApply };
+  const { added, updated } = incomingStats(app.state, st);
+  const newTx = added.transactions;
+  const updTx = updated.transactions;
+  const summary = newTx || updTx
+    ? `Die Datei enthält ${countTx(newTx)}, ${newTx === 1 ? 'die hier noch fehlt' : 'die hier noch fehlen'}`
+      + (updTx ? `, und ${countTx(updTx)}, die neuer ${updTx === 1 ? 'ist' : 'sind'} als der lokale Stand` : '') + '.'
+    : 'Die Datei ist nicht neuer als der lokale Stand dieses Geräts.';
+  openModal(`<form data-form="importChoice" autocomplete="off">
+    <h2>Daten einlesen</h2>
+    <p class="mono small">${esc(label)}${date ? ' · Stand ' + date : ''}</p>
+    <p>${summary}</p>
+    <label class="check"><input type="radio" name="mode" value="merge" checked> <b>Zusammenführen</b> – nichts wird überschrieben, nur Fehlendes und Neueres kommt dazu</label>
+    <label class="check"><input type="radio" name="mode" value="replace"> <b>Überschreiben</b> – der Stand dieses Geräts wird vollständig durch die Datei ersetzt</label>
+    <label class="check"><input type="checkbox" name="backup" checked> vorher eine JSON-Sicherung des aktuellen Stands anlegen</label>
+    <div class="alert warn small">Überschreiben gilt nur für dieses Gerät: beim nächsten Server-Sync kommen Daten aus dem Tresor wieder dazu.</div>
+    <div class="actions"><span class="spacer"></span><button type="button" class="btn" data-act="closeModal">Abbrechen</button>
+      <button type="submit" class="btn primary">Einlesen</button></div></form>`);
+}
+
+forms.importChoice = async (f) => {
+  const v = formData(f);
+  const pending = app.ui.pendingImport;
+  app.ui.pendingImport = null;
+  if (!pending) { closeModal(); return; }
+  if (v.backup) downloadBackup();
+  const { added, updated } = incomingStats(app.state, pending.st);
+  const tx = v.mode === 'replace'
+    ? live(pending.st, 'transactions').length
+    : added.transactions + updated.transactions;
+  commit((s) => {
+    if (v.mode === 'replace') {
+      for (const c of COLLECTIONS) s[c] = pending.st[c];
+      return;
+    }
+    const m = merge(s, pending.st);
+    for (const c of COLLECTIONS) s[c] = m[c];
+  });
+  closeModal();
+  const from = pending.date ? ` vom ${pending.date}` : '';
+  if (v.mode === 'replace') toast(`Stand${from} übernommen: ${countTx(tx)}`, tx ? '' : 'warn');
+  else if (added.transactions || updated.transactions) {
+    const parts = [];
+    if (added.transactions) parts.push(`${countTx(added.transactions)} neu`);
+    if (updated.transactions) parts.push(`${countTx(updated.transactions)} aktualisiert`);
+    toast(`${pending.noun}${from} eingelesen: ${parts.join(', ')}`);
+  } else toast(`Keine neueren Daten in der ${pending.noun}${from}`, 'warn');
+  if (tx) {
+    // Show the merged state unfiltered – the list defaults to the current month.
+    app.ui.txf = { q: '', account: '', tag: '', month: '', type: '' };
+    go('tx');
+  }
+  await pending.onApply?.();
+  await syncAfterImport();
+  if (app.sync.status === 'error') toast(app.sync.message, 'bad');
 };
 
 acts.loadDemo = () => {
@@ -370,7 +451,7 @@ app.views.settings = {
         <p class="muted small">Weiteres Gerät: diese Seite öffnen → Einstellungen → „Mit Tresor verbinden“ → Tresor-ID und Passphrase eingeben.</p>`}
     </section>
     <section class="card"><h3>📄 Datei-Sync (ohne Server)</h3>
-      <p class="muted">Erstellt eine mit dem Tresor verschlüsselte Datei, die du z. B. per Messenger oder Cloud-Ordner aufs andere Gerät bringst und dort einliest. Daten werden zusammengeführt, nichts geht verloren.</p>
+      <p class="muted">Erstellt eine mit dem Tresor verschlüsselte Datei, die du z. B. per Messenger oder Cloud-Ordner aufs andere Gerät bringst und dort einliest. Inhaltlich ist das derselbe Stand wie im Tresor auf dem Server – nur ohne Server. Beim Einlesen fragt die App wie bei der JSON-Sicherung, ob zusammengeführt oder überschrieben werden soll.</p>
       <div class="actions wrap"><button class="btn" data-act="fileSyncExport">Sync-Datei erstellen / teilen</button>
         <label class="btn">Sync-Datei einlesen<input type="file" accept=".fpvault,.json,application/octet-stream" hidden data-change="fileSyncImport"></label></div>
     </section>
@@ -382,6 +463,9 @@ app.views.settings = {
     <section class="card"><h3>💾 Sicherung</h3>
       <div class="actions wrap"><button class="btn" data-act="backupExport">JSON-Sicherung exportieren (unverschlüsselt)</button>
         <label class="btn">JSON-Sicherung einlesen<input type="file" accept=".json,application/json" hidden data-change="backupImport"></label></div>
+      <p class="muted small">Vor dem Einlesen fragt die App, ob <b>zusammengeführt</b> (nichts wird überschrieben,
+        nur Fehlendes und Neueres kommt dazu) oder <b>überschrieben</b> werden soll – und ob vorher automatisch eine
+        Sicherung des aktuellen Stands angelegt wird. Danach zeigt sie, wie viele Buchungen dazugekommen sind.</p>
     </section>
     <section class="card"><h3>🧪 Daten</h3>
       <p class="muted small">${counts.map(([c, n]) => `${c}: ${n}`).join(' · ')}</p>
