@@ -4,3 +4,16 @@
 
 [functions]
   node_bundler = "esbuild"
+
+# .htaccess und sync.php gelten nur für Apache-Hoster und werden hier nicht ausgeliefert.
+[[redirects]]
+  from = "/.htaccess"
+  to = "/index.html"
+  status = 404
+  force = true
+
+[[redirects]]
+  from = "/api/sync.php"
+  to = "/index.html"
+  status = 404
+  force = true

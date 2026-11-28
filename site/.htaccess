@@ -1,0 +1,42 @@
+# Apache-Konfiguration für MoneyPlanZ (Manitu, Plesk, cPanel, eigener Apache).
+# Netlify ignoriert diese Datei; dort gilt site/_headers.
+# Bei Änderungen an den Sicherheits-Headern bitte beide Dateien angleichen.
+
+DirectoryIndex index.html
+Options -Indexes -MultiViews
+
+# PWA-Manifest mit korrektem Typ ausliefern
+AddType application/manifest+json .webmanifest
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # PHP-FPM bekommt den Authorization-Header nicht automatisch zu sehen
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+  # Die App ruft immer "api/sync" auf; Apache führt api/sync.php aus
+  RewriteRule ^api/sync$ api/sync.php [END]
+</IfModule>
+
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+
+# Ablage der verschlüsselten Daten, standardmäßig ein Verzeichnis neben dem Webroot.
+# Nur nötig, wenn du sie woanders hinlegen willst:
+# SetEnv MONEYPLANZ_DATA_DIR /home/kunde/moneyplanz-data
+
+<IfModule mod_headers.c>
+  Header always set Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"
+  Header always set X-Content-Type-Options "nosniff"
+  Header always set Referrer-Policy "no-referrer"
+  Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+  Header always set X-Frame-Options "DENY"
+</IfModule>
+
+<Files "sw.js">
+  <IfModule mod_headers.c>
+    Header always set Cache-Control "no-cache"
+  </IfModule>
+</Files>

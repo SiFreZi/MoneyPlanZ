@@ -336,7 +336,7 @@ app.views.settings = {
   render() {
     const s = app.sync;
     const server = s.server === null ? '<span class="muted">wird geprüft …</span>'
-      : s.server ? '<b class="ok">verfügbar</b> (Netlify Function)' : '<b class="warn">nicht verfügbar</b> – nur Datei-Sync (z. B. bei Netlify Drop)';
+      : s.server ? '<b class="ok">verfügbar</b>' : '<b class="warn">nicht verfügbar</b> – nur Datei-Sync (bei reinem Static-Hosting)';
     const rules = live(app.state, 'rules');
     const counts = COLLECTIONS.map((c) => [c, live(app.state, c).length]);
     return `<div class="toolbar"><h2 class="grow">Sync & Einstellungen</h2><span class="badge">v${APP_VERSION}</span></div>

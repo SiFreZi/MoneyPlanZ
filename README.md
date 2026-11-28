@@ -26,7 +26,7 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Kredite | Annuität aus Restschuld, Zins, Rate (oder Laufzeit → Rate); Enddatum, Zinsen gesamt/offen, Tilgungsplan, Sondertilgungen; Raten erscheinen in der Prognose |
 | Import | CSV (Spalten automatisch erkannt, Zuordnung je Bank gemerkt, UTF-8 oder Windows-1252), CAMT.052/053/054, MT940; auf Android Kontoauszüge direkt aus der Banking-App an MoneyPlanZ teilen (Share Target) |
 | Import-Abgleich | Duplikate werden übersprungen; auf dem Handy erfasste Buchungen werden verknüpft statt doppelt angelegt; geplante Buchungen (±6 Tage, ±10 %) werden als erledigt markiert; Gegenseite einer Umbuchung wird erkannt; Regeln setzen Tags |
-| Sync | Server-Sync über Netlify Function + Netlify Blobs **oder** verschlüsselte Sync-Datei (Teilen/Einlesen) |
+| Sync | Server-Sync über Netlify Function + Netlify Blobs **oder** über Apache + PHP beim eigenen Hoster **oder** verschlüsselte Sync-Datei (Teilen/Einlesen) |
 
 ## Hosting
 
@@ -65,6 +65,62 @@ Sync läuft 2,5 s nach jeder Änderung, beim Öffnen und beim Zurückkehren in d
 
 Die CLI legt einen Ordner `.netlify/` mit der Seiten-ID an. Er enthält nur lokale
 Verknüpfungsdaten, keine Finanzdaten.
+
+### Variante C: Apache-Hoster mit PHP (z. B. Manitu)
+
+Funktioniert bei jedem Webhosting mit Apache, PHP ≥ 8.1, `mod_rewrite` und `.htaccess`
+(Manitu-Webhosting: PHP 8.3/8.4/8.5, SSH, SFTP/FTPS, Let's Encrypt). Node.js wird nicht
+gebraucht – den Sync-Endpunkt übernimmt `site/api/sync.php`.
+
+1. Den Inhalt von **`site/`** in den Webroot hochladen, **inklusive der versteckten
+   `.htaccess`** (FileZilla/WinSCP: versteckte Dateien einblenden) und des Ordners `api/`.
+   Per SSH geht das in einem Schritt:
+
+   ```bash
+   scp -r site/. <kunde>@<server>:<webroot>/      # z. B. ~/public_html
+   ```
+
+2. HTTPS im Kundenmenü aktivieren (Let's Encrypt). Service Worker, Installation auf dem
+   Startbildschirm und das Teilen von Kontoauszügen brauchen HTTPS.
+
+3. Prüfen, ob der Endpunkt läuft:
+
+   ```bash
+   curl -i https://deine-domain.tld/api/sync
+   # erwartet: HTTP/1.1 401 und {"error":"unauthorized"}
+   ```
+
+   Kommt `404`, greift die `.htaccess` nicht (kein `mod_rewrite` oder `.htaccess` nicht
+   mit hochgeladen). Kommt `500`, steht in der `.htaccess` eine Direktive, die der Hoster
+   nicht erlaubt – dann den Eintrag entfernen.
+
+4. Sync wie gewohnt: Einstellungen → **Neuen Tresor anlegen**. Die verschlüsselten Daten
+   legt der Server in `moneyplanz-data/` **neben** dem Webroot an (also nicht per HTTP
+   erreichbar). Anderer Ort:
+
+   ```
+   SetEnv MONEYPLANZ_DATA_DIR /home/kunde/moneyplanz-data
+   ```
+
+Datei-Sync funktioniert auch ohne PHP – dann einfach `site/` hochladen und `api/`
+weglassen.
+
+#### Zwischen Hostern umziehen
+
+Tresor-ID + Passphrase ergeben auf jedem Server denselben Schlüssel, die verschlüsselten
+Daten liegen aber je Server getrennt:
+
+1. Altes Gerät: Einstellungen → **Sync-Datei erstellen / teilen** (oder JSON-Sicherung).
+2. Neue Adresse öffnen: Einstellungen → **Sync-Datei einlesen**, Passphrase eingeben,
+   „dieses Gerät mit dem Tresor verbinden“ angekreuzt lassen.
+3. Einmal **Jetzt synchronisieren** (oder die App neu öffnen): damit wird derselbe Tresor
+   auf dem neuen Server angelegt.
+
+Danach nicht mehr beide Adressen parallel benutzen – sonst laufen zwei getrennte Stände
+auseinander. Netlify bleibt unverändert nutzbar: `netlify.toml` veröffentlicht weiterhin
+`site/` und `netlify/functions/`, `.htaccess` und `api/sync.php` sind dort nur statische
+Dateien und werden auf 404 gelegt. Die Sicherheits-Header stehen doppelt (Netlify in
+`site/_headers`, Apache in `site/.htaccess`) – bei Änderungen bitte beide angleichen.
 
 ## Tag-Ausdrücke in der Auswertung
 
@@ -118,13 +174,16 @@ Geldfluss. Mit Tag-Filter zeigt das Sankey nur die Auswahl.
 ## Lokal testen
 
 ```powershell
-npm test            # 39 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt, Tag-Ausdrücke, Auswertung, Version
+npm test            # 41 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt (Node + PHP), Tag-Ausdrücke, Auswertung, Version
 npm run build       # dasselbe wie npm test – reiner Build ohne Nebenwirkungen (für CI)
 npm run release     # Build + Version erhöhen (Patch) und als v0.3.9 committen
 npm run bump        # nur Version erhöhen und committen; --minor / --major / --no-commit / --dry-run
 npm run dev         # http://localhost:8787  mit /api/sync (Daten in dev/.data/)
 npm run dev:drop    # http://localhost:8788  ohne /api/sync (wie Netlify Drop)
 ```
+
+Die beiden PHP-Tests prüfen `site/api/sync.php` mit demselben Protokoll wie die
+Netlify-Function. Sie laufen nur, wenn `php` im PATH liegt, und werden sonst übersprungen.
 
 Zum Ausprobieren des Imports gibt es eine Beispieldatei:
 `dev/samples/sparkasse-1252.csv` (Sparkasse-Format, Windows-1252).
@@ -133,7 +192,10 @@ Zum Ausprobieren des Imports gibt es eine Beispieldatei:
 
 ```
 site/                   ← das ist die Website (wird gedroppt / deployt)
-  index.html, css/, icons/, manifest.webmanifest, sw.js, _headers
+  index.html, css/, icons/, manifest.webmanifest, sw.js
+  _headers              Sicherheits-Header für Netlify
+  .htaccess             Sicherheits-Header + /api/sync → api/sync.php für Apache
+  api/sync.php          Sync-Endpunkt für Apache + PHP (Manitu & Co.)
   js/util.js            Datum (UTC), Geld (Cent), Hash
   js/model.js           Datenmodell, Grabsteine, Zusammenführen
   js/engine.js          Wiederholungen, Prognose, Budgets, Kredite, Ziele

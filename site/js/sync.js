@@ -3,7 +3,7 @@ import { merge, normalizeState, fingerprint } from './model.js';
 
 const ENDPOINT = 'api/sync';
 
-// True only if the Netlify function answers (a plain static host returns 404 HTML).
+// True only if the sync endpoint answers (a plain static host returns 404 HTML).
 export async function probeServer() {
   try {
     const r = await fetch(ENDPOINT, { headers: { Authorization: 'Bearer probe' }, cache: 'no-store' });

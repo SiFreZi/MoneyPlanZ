@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "node dev/server.mjs",
     "dev:drop": "node dev/server.mjs --port 8788 --no-api",
-    "test": "node --test test/engine.test.mjs test/import-sync.test.mjs test/analysis.test.mjs test/version.test.mjs",
+    "test": "node --test test/engine.test.mjs test/import-sync.test.mjs test/analysis.test.mjs test/version.test.mjs test/php-sync.test.mjs",
     "build": "npm test",
     "release": "npm run build && node dev/version.mjs",
     "bump": "node dev/version.mjs",
