@@ -108,14 +108,12 @@ weglassen.
 Statt manuell hochzuladen kann das auch GitHub Actions übernehmen:
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) spiegelt `site/` bei jedem
 Push auf `main` per FTPS (Port 21, lftp) in den Webspace, erhöht vorher die Version und
-committet sie zurück. Benötigt werden die Secrets `FTP_HOST` (Server-Hostname, z. B.
-`ngcobalt81.manitu.net`), `FTP_USER`, `FTP_PASSWORD` und optional `FTP_INSECURE_TLS`.
-Das Zielverzeichnis steht als `FTP_SITE_ROOT` im Workflow (Standard `/`, also die Wurzel
-des FTP-Zugangs). Der Job **überschreibt nur** und löscht nichts: `robots.txt`,
-`sitemap.xml` oder andere Dateien, die es nur auf dem Server gibt, bleiben unangetastet
-(der Job listet sie als Hinweis im Log). Die Verbindung läuft bewusst über IPv4, weil
-GitHub-Runner kein IPv6 haben. Nur falls das TLS-Zertifikat des Servers nicht zum Hostnamen
-passt: `FTP_INSECURE_TLS=1` als Secret schaltet die Zertifikatsprüfung ab.
+committet sie zurück. Benötigt werden nur drei Secrets: `FTP_HOST` (Server-Hostname, z. B.
+`ngcobalt81.manitu.net`), `FTP_USER` und `FTP_PASSWORD`. Das Zielverzeichnis steht als
+`FTP_SITE_ROOT` im Workflow (Standard `/`, also die Wurzel des FTP-Zugangs). Der Job
+**überschreibt nur** und löscht nichts: `robots.txt`, `sitemap.xml` oder andere Dateien, die
+es nur auf dem Server gibt, bleiben unangetastet. Die Verbindung läuft bewusst über IPv4,
+weil GitHub-Runner kein IPv6 haben.
 
 #### Zwischen Hostern umziehen
 

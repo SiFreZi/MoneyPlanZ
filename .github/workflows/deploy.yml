@@ -14,7 +14,7 @@ permissions:
 
 env:
   FTP_PORT: '21'
-  # Ablageort im FTP-Zugang; "/" ist die Wurzel des Webspace, in die der Zugang eingesperrt ist.
+  # Wurzel des FTP-Zugangs; nur ändern, wenn die Seite in einem Unterordner liegt.
   FTP_SITE_ROOT: '/'
 
 jobs:
@@ -23,8 +23,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      # Läuft als Erstes, damit ein fehlendes oder falsch kopiertes Secret sofort
-      # im Klartext auffällt statt später als Client-Fehler.
       - name: Secrets prüfen
         env:
           FTP_HOST: ${{ secrets.FTP_HOST }}
@@ -32,39 +30,11 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
         run: |
           set -eu
-          missing=0
           for name in FTP_HOST FTP_USER FTP_PASSWORD; do
-            if [ -z "${!name:-}" ]; then
-              echo "::error::$name ist nicht gesetzt – Settings → Secrets and variables → Actions, Name exakt '$name'"
-              missing=1
-            fi
+            [ -n "${!name:-}" ] || { echo "::error::$name ist nicht gesetzt (Settings → Secrets and variables → Actions)"; exit 1; }
           done
-          [ "$missing" -eq 0 ] || exit 1
-
-          # Nur der nackte Hostname: kein ftps://, kein Port, keine Leerzeichen.
-          if [[ ! "$FTP_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
-            echo "::error::FTP_HOST ist kein reiner Hostname (${#FTP_HOST} Zeichen) – erwartet z. B. 'ngcobalt81.manitu.net', ohne Protokoll, Port oder Pfad"
-            exit 1
-          fi
-          if ! getent ahostsv4 "$FTP_HOST" > /dev/null; then
-            echo "::error::FTP_HOST hat keinen IPv4-Eintrag (${#FTP_HOST} Zeichen) – Tippfehler oder DNS nicht gesetzt"
-            exit 1
-          fi
-          if [ -z "${FTP_PASSWORD//[[:space:]]/}" ]; then
-            echo "::error::FTP_PASSWORD ist leer oder besteht nur aus Leerraum"
-            exit 1
-          fi
-
-          root="${FTP_SITE_ROOT:-/}"
-          case "$root" in
-            /*) ;;
-            *) echo "::error::FTP_SITE_ROOT muss mit / beginnen, ist: '$root'"; exit 1 ;;
-          esac
-          case "$root" in
-            *..*) echo "::error::FTP_SITE_ROOT darf '..' nicht enthalten, ist: '$root'"; exit 1 ;;
-            *" "*) echo "::error::FTP_SITE_ROOT darf keine Leerzeichen enthalten, ist: '$root'"; exit 1 ;;
-          esac
-          echo "Ziel: ftps://$FTP_HOST:${FTP_PORT:-21}  Benutzer ${#FTP_USER} Zeichen  Pfad $root  Passwort ${#FTP_PASSWORD} Zeichen"
+          [[ "$FTP_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]] \
+            || { echo "::error::FTP_HOST muss ein reiner Hostname sein, z. B. ngcobalt81.manitu.net – ohne ftps:// oder Port"; exit 1; }
 
       - uses: actions/setup-node@v4
         with:
@@ -76,8 +46,7 @@ jobs:
           npm ci
           npm run build
 
-      # Nur in der Arbeitskopie: der Deploy bekommt so einen neuen Service-Worker-Cache,
-      # der Commit darunter schreibt die Version zurück ins Repo.
+      # Nur in der Arbeitskopie: jeder Deploy bekommt einen neuen Service-Worker-Cache.
       - name: Version erhöhen
         run: node dev/version.mjs --no-commit
 
@@ -86,76 +55,30 @@ jobs:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          FTP_INSECURE_TLS: ${{ secrets.FTP_INSECURE_TLS }}
         run: |
           set -eu
           root="${FTP_SITE_ROOT:-/}"
           case "$root" in */) ;; *) root="$root/" ;; esac
-          port="${FTP_PORT:-21}"
           test -f site/index.html || { echo "::error::site/index.html fehlt"; exit 1; }
 
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp > /dev/null
-          # Passwort über die Umgebung statt über die Kommandozeile.
           export LFTP_PASSWORD="$FTP_PASSWORD"
 
-          verify="yes"
-          if [ "${FTP_INSECURE_TLS:-}" = "1" ]; then
-            verify="no"
-            echo "::warning::TLS-Zertifikat wird nicht geprüft (FTP_INSECURE_TLS=1)"
-          fi
-
-          # Explizites FTPS: erst normales FTP auf Port 21, dann AUTH TLS. Die Optionen
-          # müssen vor dem Verbindungsaufbau gelten, deshalb in der rc-Datei (mit -e wäre
-          # die Verbindung längst aufgebaut).
+          # lftp -e läuft erst nach dem Verbindungsaufbau, deshalb gehören diese Optionen
+          # in die Startdatei: explizites FTPS (ftp:// + AUTH TLS) und IPv4, weil lftp
+          # sonst zuerst die AAAA-Adresse nimmt und die Runner kein IPv6 haben.
           cat > ~/.lftprc <<EOF
           set cmd:fail-exit yes
           set ftp:ssl-force yes
-          set ftp:ssl-protect-data yes
-          set ssl:verify-certificate $verify
-          set ftp:passive-mode yes
+          set ssl:verify-certificate yes
           set dns:order inet
-          set net:max-retries 3
-          set net:timeout 20
           EOF
-          mkdir -p ~/.lftp
-          cp ~/.lftprc ~/.lftp/rc
-
-          lftp_do() {
-            lftp -u "$FTP_USER" --env-password "ftp://$FTP_HOST:$port" -e "$1; bye"
-          }
-
-          echo "Server-Inhalt von $root:"
-          if ! lftp_do "cls -1 $root" > "$RUNNER_TEMP/remote-top.txt"; then
-            echo "::error::FTPS-Zugang fehlgeschlagen – FTP_HOST / FTP_USER / FTP_PASSWORD prüfen"
-            exit 1
-          fi
-          sed 's/^/  /' "$RUNNER_TEMP/remote-top.txt"
-
-          # Nur ein Hinweis: es wird ausschließlich hochgeladen und überschrieben,
-          # nichts gelöscht. Server-Dateien wie robots.txt oder sitemap.xml bleiben.
-          mapfile -t local_top < <(cd site && ls -A1)
-          extra=()
-          while IFS= read -r entry; do
-            entry="${entry%$'\r'}"
-            entry="${entry#/}"            # je nach Server listet lftp "/pfad"
-            entry="${entry%/}"            # Verzeichnisse enden auf "/"
-            entry="${entry#"${entry%%[![:space:]]*}"}"
-            entry="${entry%"${entry##*[![:space:]]}"}"
-            [ -n "$entry" ] || continue
-            case "$entry" in .|..|.well-known) continue ;; esac
-            found=0
-            for l in "${local_top[@]}"; do
-              if [ "$entry" = "$l" ]; then found=1; break; fi
-            done
-            [ "$found" = 1 ] || extra+=("$entry")
-          done < "$RUNNER_TEMP/remote-top.txt"
-          if [ "${#extra[@]}" -gt 0 ]; then
-            echo "::warning::Nur auf dem Server vorhanden (bleibt unangetastet): ${extra[*]}"
-          fi
 
           echo "Spiegele site/ nach $root (nur überschreiben, nichts löschen) …"
-          lftp_do "mirror -R --verbose site/ $root"
+          lftp -u "$FTP_USER" --env-password "ftp://$FTP_HOST:${FTP_PORT:-21}" \
+            -e "mirror -R --verbose site/ $root; bye" \
+            || { echo "::error::Deploy fehlgeschlagen – FTP_HOST / FTP_USER / FTP_PASSWORD prüfen"; exit 1; }
           echo "Deploy fertig."
 
       - name: Version committen
@@ -168,6 +91,4 @@ jobs:
             exit 0
           fi
           git commit -m "v$(node -p 'require("./package.json").version') [skip ci]"
-          # Zwei Pushes kurz hintereinander: der zweite Deploy läuft schon, nur der
-          # Version-Commit kollidiert. Der nächste Lauf holt das nach.
           git push origin HEAD:main || echo "::warning::Version konnte nicht zurückgeschrieben werden (main wurde parallel geändert)"
