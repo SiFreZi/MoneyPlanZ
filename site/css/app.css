@@ -15,11 +15,16 @@
   --side: 220px;
   --shadow: 0 6px 24px rgba(0, 0, 0, .25);
   color-scheme: dark;
+  /* "only" opts out of Chromium's Auto Dark Theme (installed PWAs on Android), which would otherwise
+     repaint our palettes into a high-contrast forced dark. The plain values above are the fallback. */
+  color-scheme: only dark;
 }
 /* data-theme carries the resolved choice ("light" | "dark") and is set by js/theme.js before the first paint. */
 :root[data-theme="light"] {
   --bg: #f3f5f9; --bg2: #e9edf4; --card: #fff; --line: #dde3ec; --text: #1b2330; --muted: #667389;
-  --pos: #12925a; --neg: #d93636; --shadow: 0 4px 18px rgba(20, 30, 50, .08); color-scheme: light;
+  --pos: #12925a; --neg: #d93636; --shadow: 0 4px 18px rgba(20, 30, 50, .08);
+  color-scheme: light;
+  color-scheme: only light;
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
