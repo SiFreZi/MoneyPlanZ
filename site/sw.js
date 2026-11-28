@@ -1,5 +1,5 @@
 // Offline app shell. VERSION is bumped by `npm run build` (dev/version.mjs), so every deploy gets a new cache.
-const VERSION = 'mpz-0.3.12';
+const VERSION = 'mpz-0.3.13';
 const SHARE_CACHE = 'mpz-share';
 const SHARED_FILE = new URL('./__shared-file__', self.location.href).href;
 const SHARED_META = new URL('./__shared-meta__', self.location.href).href;
