@@ -107,17 +107,13 @@ weglassen.
 
 Statt manuell hochzuladen kann das auch GitHub Actions übernehmen:
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) spiegelt `site/` bei jedem
-Push auf `main` per SSH nach `/web/moneyplanz.soedel.com/` (Upload als tar-Stream, Aufräumen
-per `find`; auf dem Server werden weder `rsync` noch `lftp` gebraucht), erhöht vorher die
-Version und committet sie zurück. Dafür müssen im Repository drei Secrets liegen:
-`SSH_PRIVATE_KEY` (privater Schlüssel, dessen Public Key im Manitu-Kundenmenü beim
-SSH-Benutzer hinterlegt ist), `SSH_HOST` und `SSH_USER`. Optional pinnt `SSH_HOST_KEY`
-(eine Zeile im `known_hosts`-Format) den Hostschlüssel; ohne das Secret wird er beim ersten
-Kontakt einmalig übernommen. Die Verbindung läuft bewusst über IPv4 (`AddressFamily inet`),
-weil GitHub-Runner kein IPv6 haben – der Host braucht also einen A-Record. Alle Schritte
-teilen sich über `ControlMaster` eine einzige TCP-Verbindung, damit Hoster nicht wegen
-vieler kurzer SSH-Verbindungen drosseln. Der separate SFTP-Zugang auf Port 23 wird dafür
-nicht gebraucht; er liefert keine Shell.
+Push auf `main` per SFTP (Port 23, lftp) in den Webspace, erhöht vorher die Version und
+committet sie zurück. Benötigt werden die Secrets `FTP_HOST` (Server-Hostname, z. B.
+`ngcobalt81.manitu.net`), `FTP_USER`, `FTP_PASSWORD` und `FTP_SITERROOT` (Zielpfad,
+Standard `/`). Vor dem Spiegeln liest der Job das Zielverzeichnis und bricht ab, wenn dort
+Einträge liegen, die nicht zu `site/` gehören – so kann `mirror --delete` nicht versehentlich
+das falsche Verzeichnis leeren. Die Verbindung läuft bewusst über IPv4, weil GitHub-Runner
+kein IPv6 haben.
 
 #### Zwischen Hostern umziehen
 

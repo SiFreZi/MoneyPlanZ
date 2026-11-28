@@ -13,7 +13,7 @@ permissions:
   contents: write
 
 env:
-  DEPLOY_PATH: /web/moneyplanz.soedel.com/
+  SFTP_PORT: '23'
 
 jobs:
   deploy:
@@ -22,16 +22,18 @@ jobs:
       - uses: actions/checkout@v4
 
       # Läuft als Erstes, damit ein fehlendes oder falsch kopiertes Secret sofort
-      # im Klartext auffällt statt später als DNS-Fehler.
+      # im Klartext auffällt statt später als kryptischer Client-Fehler.
       - name: Secrets prüfen
         env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SITERROOT: ${{ secrets.FTP_SITERROOT }}
+          FTP_SITEROOT: ${{ secrets.FTP_SITEROOT }}
         run: |
           set -eu
           missing=0
-          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY; do
+          for name in FTP_HOST FTP_USER FTP_PASSWORD; do
             if [ -z "${!name:-}" ]; then
               echo "::error::$name ist nicht gesetzt – Settings → Secrets and variables → Actions, Name exakt '$name'"
               missing=1
@@ -39,21 +41,49 @@ jobs:
           done
           [ "$missing" -eq 0 ] || exit 1
 
-          # Nur der nackte Hostname: kein sftp://, kein Port, kein Pfad, keine Leerzeichen.
-          if [[ ! "$SSH_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
-            echo "::error::SSH_HOST ist kein reiner Hostname (${#SSH_HOST} Zeichen) – erwartet z. B. 's12.manitu.net', ohne Protokoll, Port oder Pfad"
+          # Nur der nackte Hostname: kein sftp://, kein Port, keine Leerzeichen.
+          if [[ ! "$FTP_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+            echo "::error::FTP_HOST ist kein reiner Hostname (${#FTP_HOST} Zeichen) – erwartet z. B. 'ngcobalt81.manitu.net', ohne Protokoll, Port oder Pfad"
             exit 1
           fi
-          # GitHub-Runner haben kein IPv6: ohne IPv4-Eintrag ist der Host nicht erreichbar.
-          if ! getent ahostsv4 "$SSH_HOST" > /dev/null; then
-            echo "::error::SSH_HOST hat keinen IPv4-Eintrag (${#SSH_HOST} Zeichen) – Tippfehler im Secret, DNS noch nicht gesetzt oder nur AAAA"
+          if ! getent ahostsv4 "$FTP_HOST" > /dev/null; then
+            echo "::error::FTP_HOST hat keinen IPv4-Eintrag (${#FTP_HOST} Zeichen) – Tippfehler oder DNS nicht gesetzt"
             exit 1
           fi
-          if ! grep -q 'BEGIN .*PRIVATE KEY' <<< "$SSH_PRIVATE_KEY"; then
-            echo "::error::SSH_PRIVATE_KEY enthält keinen PEM-Schlüssel (erwartet '-----BEGIN … PRIVATE KEY-----')"
+          if [ -z "${FTP_PASSWORD//[[:space:]]/}" ]; then
+            echo "::error::FTP_PASSWORD ist leer oder besteht nur aus Leerraum"
             exit 1
           fi
-          echo "Secrets plausibel: Host ${#SSH_HOST} Zeichen, Benutzer ${#SSH_USER} Zeichen, Schlüssel ${#SSH_PRIVATE_KEY} Zeichen"
+
+          root="${FTP_SITERROOT:-${FTP_SITEROOT:-/}}"
+          case "$root" in
+            /*) ;;
+            *) echo "::error::FTP_SITERROOT muss mit / beginnen, ist: '$root'"; exit 1 ;;
+          esac
+          case "$root" in
+            *..*) echo "::error::FTP_SITERROOT darf '..' nicht enthalten, ist: '$root'"; exit 1 ;;
+            *" "*) echo "::error::FTP_SITERROOT darf keine Leerzeichen enthalten, ist: '$root'"; exit 1 ;;
+          esac
+          echo "Ziel: sftp://$FTP_HOST:${SFTP_PORT:-23}  Benutzer ${#FTP_USER} Zeichen  Pfad $root  Passwort ${#FTP_PASSWORD} Zeichen"
+
+      # Der SFTP-Zugang läuft über ssh; die Runner haben kein IPv6 und der
+      # Hostschlüssel ist beim ersten Kontakt noch unbekannt.
+      - name: SSH-Optionen für den SFTP-Client
+        run: |
+          set -eu
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          cat > ~/.ssh/config <<'EOF'
+          Host *
+            AddressFamily inet
+            StrictHostKeyChecking accept-new
+            UserKnownHostsFile ~/.ssh/known_hosts
+            ConnectTimeout 20
+            ServerAliveInterval 15
+            PreferredAuthentications password,keyboard-interactive
+            NumberOfPasswordPrompts 1
+          EOF
+          chmod 600 ~/.ssh/config
 
       - uses: actions/setup-node@v4
         with:
@@ -70,99 +100,62 @@ jobs:
       - name: Version erhöhen
         run: node dev/version.mjs --no-commit
 
-      - name: SSH vorbereiten
+      - name: site/ per SFTP spiegeln
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
-          SSH_HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
+          FTP_HOST: ${{ secrets.FTP_HOST }}
+          FTP_USER: ${{ secrets.FTP_USER }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          FTP_SITERROOT: ${{ secrets.FTP_SITERROOT }}
+          FTP_SITEROOT: ${{ secrets.FTP_SITEROOT }}
         run: |
           set -eu
-          mkdir -p ~/.ssh
-          chmod 700 ~/.ssh
-          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          # -P '' statt Passphrase-Abfrage: ein geschützter Schlüssel scheitert sofort statt zu hängen.
-          ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null 2>&1 \
-            || { echo "::error::SSH_PRIVATE_KEY ist kein gültiger privater Schlüssel oder hat eine Passphrase"; exit 1; }
-
-          # AddressFamily inet: die Runner haben kein IPv6, ssh würde sonst die AAAA-Adresse
-          # probieren. ControlMaster: alle Schritte teilen sich eine einzige TCP-Verbindung,
-          # weil Hoster IPs drosseln, die kurz hintereinander viele Verbindungen aufbauen.
-          cat > ~/.ssh/config <<'EOF'
-          Host *
-            AddressFamily inet
-            IdentitiesOnly yes
-            IdentityFile ~/.ssh/deploy_key
-            BatchMode yes
-            ConnectTimeout 20
-            ConnectionAttempts 1
-            ServerAliveInterval 15
-            StrictHostKeyChecking accept-new
-            UserKnownHostsFile ~/.ssh/known_hosts
-            ControlMaster auto
-            ControlPath ~/.ssh/cm-%C
-            ControlPersist 120
-          EOF
-          chmod 600 ~/.ssh/config
-
-          # Optional: Hostschlüssel pinnen (eine Zeile im known_hosts-Format).
-          if [ -n "${SSH_HOST_KEY:-}" ]; then
-            printf '%s\n' "$SSH_HOST_KEY" > ~/.ssh/known_hosts
-            echo "Hostschlüssel aus dem Secret gepinnt."
-          fi
-
-          echo "Effektive SSH-Optionen:"
-          ssh -G "$SSH_USER@$SSH_HOST" \
-            | grep -E '^(addressfamily|identitiesonly|identityfile|stricthostkeychecking|connecttimeout|controlpath) ' \
-            | sed 's/^/  /'
-
-          echo "SSH-Login testen …"
-          for i in 1 2 3 4; do
-            if ssh "$SSH_USER@$SSH_HOST" 'echo "Login ok als $(whoami)"'; then
-              echo "SSH-Verbindung steht."
-              exit 0
-            fi
-            echo "::warning::SSH-Versuch $i fehlgeschlagen, warte $((i * 15)) s (Hoster drosselt ggf. die Runner-IP)"
-            sleep $((i * 15))
-          done
-          echo "::error::SSH-Login als $SSH_USER fehlgeschlagen – Public Key beim SSH-Benutzer im Kundenmenü hinterlegt?"
-          exit 1
-
-      # Nur OpenSSH und tar: auf dem Server muss weder rsync noch lftp vorhanden sein.
-      - name: site/ auf manitu spiegeln
-        env:
-          SSH_HOST: ${{ secrets.SSH_HOST }}
-          SSH_USER: ${{ secrets.SSH_USER }}
-        run: |
-          set -eu
-          # Ohne Ziel würde unten im Home gespiegelt und gelöscht.
-          case "${DEPLOY_PATH:?DEPLOY_PATH ist nicht gesetzt}" in
-            /web/*/) ;;
-            *) echo "::error::DEPLOY_PATH muss absolut unter /web/ liegen, ist: '$DEPLOY_PATH'"; exit 1 ;;
-          esac
-          if [[ "$DEPLOY_PATH" == *..* ]]; then
-            echo "::error::DEPLOY_PATH darf '..' nicht enthalten, ist: '$DEPLOY_PATH'"; exit 1
-          fi
+          root="${FTP_SITERROOT:-${FTP_SITEROOT:-/}}"
+          case "$root" in */) ;; *) root="$root/" ;; esac
+          port="${SFTP_PORT:-23}"
           test -f site/index.html || { echo "::error::site/index.html fehlt"; exit 1; }
-          echo "Deploy-Ziel: $DEPLOY_PATH"
-          target="$SSH_USER@$SSH_HOST"
 
-          # 1) Hochladen
-          tar -czf - -C site . | ssh "$target" "mkdir -p '$DEPLOY_PATH' && tar -xzf - -C '$DEPLOY_PATH'"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp sshpass > /dev/null
+          # sshpass beantwortet die Passwortabfrage von ssh, ohne dass es in der
+          # Prozessliste oder im Log auftaucht.
+          export SSHPASS="$FTP_PASSWORD"
 
-          # 2) Löschen, was lokal nicht mehr existiert (.well-known bleibt unangetastet)
-          ssh "$target" "cd '$DEPLOY_PATH' && find . -type f -not -path './.well-known/*' -printf '%P\n' | LC_ALL=C sort" > "$RUNNER_TEMP/remote.txt"
-          (cd site && find . -type f -printf '%P\n' | LC_ALL=C sort) > "$RUNNER_TEMP/local.txt"
-          comm -23 "$RUNNER_TEMP/remote.txt" "$RUNNER_TEMP/local.txt" > "$RUNNER_TEMP/stale.txt"
-          if [ -s "$RUNNER_TEMP/stale.txt" ]; then
-            echo "Entferne auf dem Server:"
-            sed 's/^/  /' "$RUNNER_TEMP/stale.txt"
-            tr '\n' '\0' < "$RUNNER_TEMP/stale.txt" | ssh "$target" "cd '$DEPLOY_PATH' && xargs -0 rm -f --"
-          else
-            echo "Keine veralteten Dateien auf dem Server."
+          lftp_do() {
+            sshpass -e lftp -u "$FTP_USER", "sftp://$FTP_HOST:$port" -e \
+              "set cmd:fail-exit yes; set sftp:auto-confirm yes; set dns:order 'inet'; set net:max-retries 3; set net:timeout 20; $1"
+          }
+
+          echo "Server-Inhalt von $root:"
+          if ! lftp_do "cls -1 $root" > "$RUNNER_TEMP/remote-top.txt"; then
+            echo "::error::SFTP-Zugang fehlgeschlagen – FTP_HOST / FTP_USER / FTP_PASSWORD / FTP_SITERROOT prüfen"
+            exit 1
           fi
-          echo "Fertig: $(wc -l < "$RUNNER_TEMP/local.txt") Dateien hochgeladen."
+          sed 's/^/  /' "$RUNNER_TEMP/remote-top.txt"
+
+          # Sicherheitsnetz vor --delete: im Ziel darf nichts liegen, was nicht auch
+          # lokal existiert (sonst zeigt FTP_SITERROOT auf das falsche Verzeichnis).
+          mapfile -t local_top < <(cd site && ls -A1)
+          unexpected=()
+          while IFS= read -r entry; do
+            entry="${entry%$'\r'}"
+            entry="${entry#"${entry%%[![:space:]]*}"}"
+            entry="${entry%"${entry##*[![:space:]]}"}"
+            [ -n "$entry" ] || continue
+            case "$entry" in .|..|.well-known) continue ;; esac
+            found=0
+            for l in "${local_top[@]}"; do
+              if [ "$entry" = "$l" ]; then found=1; break; fi
+            done
+            [ "$found" = 1 ] || unexpected+=("$entry")
+          done < "$RUNNER_TEMP/remote-top.txt"
+          if [ "${#unexpected[@]}" -gt 0 ]; then
+            echo "::error::In $root liegen Einträge, die nicht zu site/ gehören: ${unexpected[*]} – FTP_SITERROOT prüfen, mirror --delete würde sie löschen"
+            exit 1
+          fi
+
+          echo "Spiegele site/ nach $root …"
+          lftp_do "mirror -R --delete --exclude-glob .well-known/* --verbose site/ $root"
+          echo "Deploy fertig."
 
       - name: Version committen
         run: |
