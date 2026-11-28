@@ -14,6 +14,8 @@ permissions:
 
 env:
   FTP_PORT: '21'
+  # Ablageort im FTP-Zugang; "/" ist die Wurzel des Webspace, in die der Zugang eingesperrt ist.
+  FTP_SITE_ROOT: '/'
 
 jobs:
   deploy:
@@ -28,8 +30,6 @@ jobs:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          FTP_SITERROOT: ${{ secrets.FTP_SITERROOT }}
-          FTP_SITEROOT: ${{ secrets.FTP_SITEROOT }}
         run: |
           set -eu
           missing=0
@@ -55,14 +55,14 @@ jobs:
             exit 1
           fi
 
-          root="${FTP_SITERROOT:-${FTP_SITEROOT:-/}}"
+          root="${FTP_SITE_ROOT:-/}"
           case "$root" in
             /*) ;;
-            *) echo "::error::FTP_SITERROOT muss mit / beginnen, ist: '$root'"; exit 1 ;;
+            *) echo "::error::FTP_SITE_ROOT muss mit / beginnen, ist: '$root'"; exit 1 ;;
           esac
           case "$root" in
-            *..*) echo "::error::FTP_SITERROOT darf '..' nicht enthalten, ist: '$root'"; exit 1 ;;
-            *" "*) echo "::error::FTP_SITERROOT darf keine Leerzeichen enthalten, ist: '$root'"; exit 1 ;;
+            *..*) echo "::error::FTP_SITE_ROOT darf '..' nicht enthalten, ist: '$root'"; exit 1 ;;
+            *" "*) echo "::error::FTP_SITE_ROOT darf keine Leerzeichen enthalten, ist: '$root'"; exit 1 ;;
           esac
           echo "Ziel: ftps://$FTP_HOST:${FTP_PORT:-21}  Benutzer ${#FTP_USER} Zeichen  Pfad $root  Passwort ${#FTP_PASSWORD} Zeichen"
 
@@ -86,12 +86,10 @@ jobs:
           FTP_HOST: ${{ secrets.FTP_HOST }}
           FTP_USER: ${{ secrets.FTP_USER }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
-          FTP_SITERROOT: ${{ secrets.FTP_SITERROOT }}
-          FTP_SITEROOT: ${{ secrets.FTP_SITEROOT }}
           FTP_INSECURE_TLS: ${{ secrets.FTP_INSECURE_TLS }}
         run: |
           set -eu
-          root="${FTP_SITERROOT:-${FTP_SITEROOT:-/}}"
+          root="${FTP_SITE_ROOT:-/}"
           case "$root" in */) ;; *) root="$root/" ;; esac
           port="${FTP_PORT:-21}"
           test -f site/index.html || { echo "::error::site/index.html fehlt"; exit 1; }
@@ -129,13 +127,13 @@ jobs:
 
           echo "Server-Inhalt von $root:"
           if ! lftp_do "cls -1 $root" > "$RUNNER_TEMP/remote-top.txt"; then
-            echo "::error::FTPS-Zugang fehlgeschlagen – FTP_HOST / FTP_USER / FTP_PASSWORD / FTP_SITERROOT prüfen"
+            echo "::error::FTPS-Zugang fehlgeschlagen – FTP_HOST / FTP_USER / FTP_PASSWORD prüfen"
             exit 1
           fi
           sed 's/^/  /' "$RUNNER_TEMP/remote-top.txt"
 
           # Sicherheitsnetz vor --delete: im Ziel darf nichts liegen, was nicht auch
-          # lokal existiert (sonst zeigt FTP_SITERROOT auf das falsche Verzeichnis).
+          # lokal existiert (sonst zeigt FTP_SITE_ROOT auf das falsche Verzeichnis).
           mapfile -t local_top < <(cd site && ls -A1)
           unexpected=()
           while IFS= read -r entry; do
@@ -151,7 +149,7 @@ jobs:
             [ "$found" = 1 ] || unexpected+=("$entry")
           done < "$RUNNER_TEMP/remote-top.txt"
           if [ "${#unexpected[@]}" -gt 0 ]; then
-            echo "::error::In $root liegen Einträge, die nicht zu site/ gehören: ${unexpected[*]} – FTP_SITERROOT prüfen, mirror --delete würde sie löschen"
+            echo "::error::In $root liegen Einträge, die nicht zu site/ gehören: ${unexpected[*]} – FTP_SITE_ROOT prüfen, mirror --delete würde sie löschen"
             exit 1
           fi
 
