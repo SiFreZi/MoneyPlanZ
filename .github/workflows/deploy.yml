@@ -107,9 +107,24 @@ jobs:
             echo "::warning::TLS-Zertifikat wird nicht geprüft (FTP_INSECURE_TLS=1)"
           fi
 
+          # Explizites FTPS: erst normales FTP auf Port 21, dann AUTH TLS. Die Optionen
+          # müssen vor dem Verbindungsaufbau gelten, deshalb in der rc-Datei (mit -e wäre
+          # die Verbindung längst aufgebaut).
+          cat > ~/.lftprc <<EOF
+          set cmd:fail-exit yes
+          set ftp:ssl-force yes
+          set ftp:ssl-protect-data yes
+          set ssl:verify-certificate $verify
+          set ftp:passive-mode yes
+          set dns:order inet
+          set net:max-retries 3
+          set net:timeout 20
+          EOF
+          mkdir -p ~/.lftp
+          cp ~/.lftprc ~/.lftp/rc
+
           lftp_do() {
-            lftp -u "$FTP_USER" --env-password "ftps://$FTP_HOST:$port" -e \
-              "set cmd:fail-exit yes; set ftp:ssl-force yes; set ftp:ssl-protect-data yes; set ssl:verify-certificate $verify; set ftp:passive-mode yes; set dns:order 'inet'; set net:max-retries 3; set net:timeout 20; $1"
+            lftp -u "$FTP_USER" --env-password "ftp://$FTP_HOST:$port" -e "$1; bye"
           }
 
           echo "Server-Inhalt von $root:"
