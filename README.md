@@ -107,13 +107,14 @@ weglassen.
 
 Statt manuell hochzuladen kann das auch GitHub Actions übernehmen:
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) spiegelt `site/` bei jedem
-Push auf `main` per SFTP (Port 23, lftp) in den Webspace, erhöht vorher die Version und
+Push auf `main` per FTPS (Port 21, lftp) in den Webspace, erhöht vorher die Version und
 committet sie zurück. Benötigt werden die Secrets `FTP_HOST` (Server-Hostname, z. B.
 `ngcobalt81.manitu.net`), `FTP_USER`, `FTP_PASSWORD` und `FTP_SITERROOT` (Zielpfad,
 Standard `/`). Vor dem Spiegeln liest der Job das Zielverzeichnis und bricht ab, wenn dort
 Einträge liegen, die nicht zu `site/` gehören – so kann `mirror --delete` nicht versehentlich
 das falsche Verzeichnis leeren. Die Verbindung läuft bewusst über IPv4, weil GitHub-Runner
-kein IPv6 haben.
+kein IPv6 haben. Nur falls das TLS-Zertifikat des Servers nicht zum Hostnamen passt:
+`FTP_INSECURE_TLS=1` als Secret schaltet die Zertifikatsprüfung ab.
 
 #### Zwischen Hostern umziehen
 
