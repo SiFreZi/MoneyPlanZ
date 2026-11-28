@@ -132,12 +132,14 @@ jobs:
           fi
           sed 's/^/  /' "$RUNNER_TEMP/remote-top.txt"
 
-          # Sicherheitsnetz vor --delete: im Ziel darf nichts liegen, was nicht auch
-          # lokal existiert (sonst zeigt FTP_SITE_ROOT auf das falsche Verzeichnis).
+          # Nur ein Hinweis: es wird ausschließlich hochgeladen und überschrieben,
+          # nichts gelöscht. Server-Dateien wie robots.txt oder sitemap.xml bleiben.
           mapfile -t local_top < <(cd site && ls -A1)
-          unexpected=()
+          extra=()
           while IFS= read -r entry; do
             entry="${entry%$'\r'}"
+            entry="${entry#/}"            # je nach Server listet lftp "/pfad"
+            entry="${entry%/}"            # Verzeichnisse enden auf "/"
             entry="${entry#"${entry%%[![:space:]]*}"}"
             entry="${entry%"${entry##*[![:space:]]}"}"
             [ -n "$entry" ] || continue
@@ -146,15 +148,14 @@ jobs:
             for l in "${local_top[@]}"; do
               if [ "$entry" = "$l" ]; then found=1; break; fi
             done
-            [ "$found" = 1 ] || unexpected+=("$entry")
+            [ "$found" = 1 ] || extra+=("$entry")
           done < "$RUNNER_TEMP/remote-top.txt"
-          if [ "${#unexpected[@]}" -gt 0 ]; then
-            echo "::error::In $root liegen Einträge, die nicht zu site/ gehören: ${unexpected[*]} – FTP_SITE_ROOT prüfen, mirror --delete würde sie löschen"
-            exit 1
+          if [ "${#extra[@]}" -gt 0 ]; then
+            echo "::warning::Nur auf dem Server vorhanden (bleibt unangetastet): ${extra[*]}"
           fi
 
-          echo "Spiegele site/ nach $root …"
-          lftp_do "mirror -R --delete --exclude-glob .well-known/* --verbose site/ $root"
+          echo "Spiegele site/ nach $root (nur überschreiben, nichts löschen) …"
+          lftp_do "mirror -R --verbose site/ $root"
           echo "Deploy fertig."
 
       - name: Version committen
