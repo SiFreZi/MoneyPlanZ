@@ -1,0 +1,82 @@
+name: Deploy to manitu
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-manitu
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  DEPLOY_PATH: /web/moneyplanz.soedel.com/
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - name: Tests
+        run: |
+          npm ci
+          npm run build
+
+      # Nur in der Arbeitskopie: der Deploy bekommt so einen neuen Service-Worker-Cache,
+      # der Commit darunter schreibt die Version zurück ins Repo.
+      - name: Version erhöhen
+        run: node dev/version.mjs --no-commit
+
+      - name: SSH-Schlüssel vorbereiten
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+
+      # lftp spiegelt per SFTP, dafür muss auf dem Server kein rsync installiert sein.
+      - name: site/ auf manitu spiegeln
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+        run: |
+          set -eu
+          # Ohne Ziel würde lftp ins Home spiegeln und dort --delete anwenden.
+          case "${DEPLOY_PATH:?DEPLOY_PATH ist nicht gesetzt}" in
+            /web/*/) ;;
+            *) echo "::error::DEPLOY_PATH muss absolut unter /web/ liegen, ist: '$DEPLOY_PATH'"; exit 1 ;;
+          esac
+          if [[ "$DEPLOY_PATH" == *..* ]]; then
+            echo "::error::DEPLOY_PATH darf '..' nicht enthalten, ist: '$DEPLOY_PATH'"; exit 1
+          fi
+          test -f site/index.html || { echo "::error::site/index.html fehlt"; exit 1; }
+          echo "Deploy-Ziel: $DEPLOY_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lftp > /dev/null
+          lftp -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set sftp:connect-program 'ssh -a -x -i $HOME/.ssh/deploy_key'; set net:max-retries 3; open -u $SSH_USER, sftp://$SSH_HOST; mirror -R --delete --exclude-glob .well-known/* --verbose site/ ${DEPLOY_PATH:?DEPLOY_PATH ist nicht gesetzt}; bye"
+
+      - name: Version committen
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json site/js/ctx.js site/sw.js
+          if git diff --cached --quiet; then
+            echo "keine Versionsänderung"
+            exit 0
+          fi
+          git commit -m "v$(node -p 'require("./package.json").version') [skip ci]"
+          # Zwei Pushes kurz hintereinander: der zweite Deploy läuft schon, nur der
+          # Version-Commit kollidiert. Der nächste Lauf holt das nach.
+          git push origin HEAD:main || echo "::warning::Version konnte nicht zurückgeschrieben werden (main wurde parallel geändert)"

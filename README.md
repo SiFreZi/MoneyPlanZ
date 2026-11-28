@@ -105,6 +105,14 @@ gebraucht – den Sync-Endpunkt übernimmt `site/api/sync.php`.
 Datei-Sync funktioniert auch ohne PHP – dann einfach `site/` hochladen und `api/`
 weglassen.
 
+Statt manuell hochzuladen kann das auch GitHub Actions übernehmen:
+[`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) spiegelt `site/` bei jedem
+Push auf `main` per SFTP (lftp) nach `/web/moneyplanz.soedel.com/`, erhöht vorher die
+Version und committet sie zurück. Dafür müssen im Repository drei Secrets liegen:
+`SSH_PRIVATE_KEY` (privater Schlüssel, dessen Public Key im Manitu-Kundenmenü beim
+SSH-Benutzer hinterlegt ist), `SSH_HOST` und `SSH_USER`. Auf dem Server wird kein `rsync`
+gebraucht.
+
 #### Zwischen Hostern umziehen
 
 Tresor-ID + Passphrase ergeben auf jedem Server denselben Schlüssel, die verschlüsselten
