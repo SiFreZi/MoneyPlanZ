@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyState, upsert, live, merge, fingerprint, incomingStats } from '../site/js/model.js';
+import { emptyState, upsert, remove, live, merge, mergeImport, fingerprint, incomingStats } from '../site/js/model.js';
 import {
   detectFormat, parseCsvText, detectHeader, guessMapping, csvToRows, parseCamt, parseMt940, prepareImport, commitImport, parseDate,
 } from '../site/js/importers.js';
@@ -157,6 +157,32 @@ test('backup import: missing records are added, newer ones win and are counted',
   stale.transactions[keep.id] = { ...keep, payee: 'veraltet', updatedAt: keep.updatedAt - 5 };
   assert.equal(incomingStats(local, stale).updated.transactions, 0);
   assert.equal(merge(local, stale).transactions[keep.id].payee, 'lokal');
+});
+
+test('import restores records that are only tombstones on this device', () => {
+  const local = emptyState();
+  const acc = upsert(local, 'accounts', { name: 'Bargeld', type: 'bar', opening: 0 });
+  const tx = upsert(local, 'transactions', { date: '2026-11-28', amount: -2000, accountId: acc.id, payee: 'Lose Fischerball' });
+  remove(local, 'transactions', tx.id);
+
+  const file = emptyState();
+  file.accounts[acc.id] = { ...acc };
+  file.transactions[tx.id] = { ...tx };
+
+  const stats = incomingStats(local, file);
+  assert.equal(stats.restore.transactions, 1);
+  assert.equal(stats.added.transactions, 0);
+
+  // A plain merge keeps the tombstone, which is why a deleted booking never came back.
+  assert.equal(live(merge(local, file), 'transactions').length, 0);
+  assert.equal(live(mergeImport(local, file, false), 'transactions').length, 0);
+
+  const restored = mergeImport(local, file);
+  assert.equal(live(restored, 'transactions').length, 1);
+  assert.ok(restored.transactions[tx.id].updatedAt > local.transactions[tx.id].updatedAt);
+  // The fresh stamp means the tombstone also loses when the vault is merged in again.
+  assert.equal(live(merge(local, restored), 'transactions').length, 1);
+  assert.equal(live(merge(restored, local), 'transactions').length, 1);
 });
 
 test('vault ids are normalized', () => {

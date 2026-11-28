@@ -2,7 +2,7 @@ import {
   app, acts, forms, commit, render, openModal, closeModal, toast, confirmBox, formData, accountOptions, money, tagChips,
   accName, accounts, today, go, saveNow, savePrefs, applyTheme, downloadBlob, renderSyncBadge, APP_VERSION,
 } from './ctx.js';
-import { live, upsert, merge, normalizeState, emptyState, incomingStats, COLLECTIONS } from './model.js';
+import { live, upsert, merge, mergeImport, normalizeState, emptyState, incomingStats, COLLECTIONS } from './model.js';
 import { esc, fmtDate, fmtDateShort, parseTags } from './util.js';
 import * as kv from './store.js';
 import { newVaultId, normalizeVaultId, deriveKeys, encryptState, decryptEnvelope, readEnvelope } from './crypto.js';
@@ -340,12 +340,16 @@ acts.backupImport = async (d, el) => {
 // same state, so they ask the same question – merge or replace, and back up first.
 function openImportChoice({ st, label, date, noun = 'Sicherung', onApply = null }) {
   app.ui.pendingImport = { st, date, noun, onApply };
-  const { added, updated } = incomingStats(app.state, st);
-  const newTx = added.transactions;
-  const updTx = updated.transactions;
-  const summary = newTx || updTx
-    ? `Die Datei enthält ${countTx(newTx)}, ${newTx === 1 ? 'die hier noch fehlt' : 'die hier noch fehlen'}`
-      + (updTx ? `, und ${countTx(updTx)}, die neuer ${updTx === 1 ? 'ist' : 'sind'} als der lokale Stand` : '') + '.'
+  const { added, updated, restore } = incomingStats(app.state, st);
+  const restoreTotal = COLLECTIONS.reduce((n, c) => n + restore[c], 0);
+  const joinDe = (a) => (a.length > 1 ? `${a.slice(0, -1).join(', ')} und ${a.at(-1)}` : a[0]);
+  const parts = [
+    added.transactions ? `${countTx(added.transactions)}, die hier fehlen` : '',
+    updated.transactions ? `${countTx(updated.transactions)}, die neuer ${updated.transactions === 1 ? 'ist' : 'sind'} als der lokale Stand` : '',
+    restore.transactions ? `${countTx(restore.transactions)}, die hier als gelöscht markiert ${restore.transactions === 1 ? 'ist' : 'sind'}` : '',
+  ].filter(Boolean);
+  const summary = parts.length
+    ? `Die Datei enthält ${joinDe(parts)}.`
     : 'Die Datei ist nicht neuer als der lokale Stand dieses Geräts.';
   openModal(`<form data-form="importChoice" autocomplete="off">
     <h2>Daten einlesen</h2>
@@ -353,6 +357,7 @@ function openImportChoice({ st, label, date, noun = 'Sicherung', onApply = null 
     <p>${summary}</p>
     <label class="check"><input type="radio" name="mode" value="merge" checked> <b>Zusammenführen</b> – nichts wird überschrieben, nur Fehlendes und Neueres kommt dazu</label>
     <label class="check"><input type="radio" name="mode" value="replace"> <b>Überschreiben</b> – der Stand dieses Geräts wird vollständig durch die Datei ersetzt</label>
+    ${restoreTotal ? `<label class="check"><input type="checkbox" name="restore" checked> hier gelöschte Einträge aus der Datei wiederherstellen (${countTx(restore.transactions)}${restoreTotal > restore.transactions ? ' und weitere' : ''})</label>` : ''}
     <label class="check"><input type="checkbox" name="backup" checked> vorher eine JSON-Sicherung des aktuellen Stands anlegen</label>
     <div class="alert warn small">Überschreiben gilt nur für dieses Gerät: beim nächsten Server-Sync kommen Daten aus dem Tresor wieder dazu.</div>
     <div class="actions"><span class="spacer"></span><button type="button" class="btn" data-act="closeModal">Abbrechen</button>
@@ -365,25 +370,27 @@ forms.importChoice = async (f) => {
   app.ui.pendingImport = null;
   if (!pending) { closeModal(); return; }
   if (v.backup) downloadBackup();
-  const { added, updated } = incomingStats(app.state, pending.st);
+  const { added, updated, restore } = incomingStats(app.state, pending.st);
+  const back = v.restore ? restore.transactions : 0;
   const tx = v.mode === 'replace'
     ? live(pending.st, 'transactions').length
-    : added.transactions + updated.transactions;
+    : added.transactions + updated.transactions + back;
   commit((s) => {
     if (v.mode === 'replace') {
       for (const c of COLLECTIONS) s[c] = pending.st[c];
       return;
     }
-    const m = merge(s, pending.st);
+    const m = mergeImport(s, pending.st, !!v.restore);
     for (const c of COLLECTIONS) s[c] = m[c];
   });
   closeModal();
   const from = pending.date ? ` vom ${pending.date}` : '';
   if (v.mode === 'replace') toast(`Stand${from} übernommen: ${countTx(tx)}`, tx ? '' : 'warn');
-  else if (added.transactions || updated.transactions) {
+  else if (tx) {
     const parts = [];
     if (added.transactions) parts.push(`${countTx(added.transactions)} neu`);
     if (updated.transactions) parts.push(`${countTx(updated.transactions)} aktualisiert`);
+    if (back) parts.push(`${countTx(back)} wiederhergestellt`);
     toast(`${pending.noun}${from} eingelesen: ${parts.join(', ')}`);
   } else toast(`Keine neueren Daten in der ${pending.noun}${from}`, 'warn');
   if (tx) {

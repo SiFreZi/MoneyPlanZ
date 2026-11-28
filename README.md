@@ -129,9 +129,11 @@ Daten liegen aber je Server getrennt:
 Für die JSON-Sicherung **und** für die verschlüsselte Sync-Datei fragt die App vor dem
 Einlesen, ob **zusammengeführt** (Standard: alles, was hier noch fehlt oder neuer ist, kommt
 dazu) oder **überschrieben** werden soll, und ob vorher automatisch eine Sicherung des
-aktuellen Stands angelegt wird. Danach steht in der Meldung, wie viele Buchungen
-dazugekommen sind, und die Buchungsliste öffnet sich ungefiltert – so ist sofort sichtbar,
-ob die Datei den erwarteten Stand hatte.
+aktuellen Stands angelegt wird. Einträge, die auf diesem Gerät gelöscht wurden, in der Datei
+aber noch vorhanden sind, werden dabei standardmäßig wiederhergestellt (abwählbar) und
+bekommen einen frischen Zeitstempel, damit sie auch den nächsten Server-Sync überleben.
+Danach steht in der Meldung, wie viele Buchungen dazugekommen sind, und die Buchungsliste
+öffnet sich ungefiltert – so ist sofort sichtbar, ob die Datei den erwarteten Stand hatte.
 
 Danach nicht mehr beide Adressen parallel benutzen – sonst laufen zwei getrennte Stände
 auseinander. Netlify bleibt unverändert nutzbar: `netlify.toml` veröffentlicht weiterhin
