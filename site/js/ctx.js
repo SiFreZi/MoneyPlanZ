@@ -4,7 +4,7 @@ import { allTags } from './engine.js';
 import { mountChart, PALETTE } from './chart.js';
 import * as kv from './store.js';
 
-export const APP_VERSION = '0.3.8';
+export const APP_VERSION = '0.3.9';
 
 export const app = {
   state: emptyState(),
