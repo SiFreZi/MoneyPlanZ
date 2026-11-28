@@ -1,6 +1,6 @@
 import {
   app, acts, forms, commit, render, openModal, closeModal, toast, confirmBox, formData, accountOptions, money, tagChips,
-  accName, accounts, today, go, saveNow, downloadBlob, renderSyncBadge, APP_VERSION,
+  accName, accounts, today, go, saveNow, savePrefs, applyTheme, downloadBlob, renderSyncBadge, APP_VERSION,
 } from './ctx.js';
 import { live, upsert, merge, normalizeState, emptyState, fingerprint, COLLECTIONS } from './model.js';
 import { esc, fmtDate, fmtDateShort, parseTags } from './util.js';
@@ -332,14 +332,28 @@ acts.wipeLocal = () => confirmBox('Alle Daten auf diesem Gerät löschen? Ein ve
 
 // ---------- settings view ----------
 
+const THEMES = [['auto', 'Automatisch'], ['light', 'Hell'], ['dark', 'Dunkel']];
+
+acts.setTheme = (d) => {
+  app.prefs.theme = d.theme;
+  savePrefs();
+  applyTheme();
+  render();
+};
+
 app.views.settings = {
   render() {
     const s = app.sync;
+    const theme = app.prefs.theme || 'auto';
     const server = s.server === null ? '<span class="muted">wird geprüft …</span>'
       : s.server ? '<b class="ok">verfügbar</b>' : '<b class="warn">nicht verfügbar</b> – nur Datei-Sync (bei reinem Static-Hosting)';
     const rules = live(app.state, 'rules');
     const counts = COLLECTIONS.map((c) => [c, live(app.state, c).length]);
     return `<div class="toolbar"><h2 class="grow">Sync & Einstellungen</h2><span class="badge">v${APP_VERSION}</span></div>
+    <section class="card"><h3>🎨 Darstellung</h3>
+      <p class="muted small">Automatisch folgt der Einstellung des Systems. Die Wahl wird nur auf diesem Gerät gespeichert.</p>
+      <div class="seg">${THEMES.map(([k, l]) => `<button type="button" class="${theme === k ? 'on' : ''}" data-act="setTheme" data-theme="${k}">${l}</button>`).join('')}</div>
+    </section>
     <section class="card"><h3>🔐 Verschlüsselter Sync</h3>
       <p>Server-Sync: ${server}</p>
       ${!s.cfg ? `<p>Noch kein Tresor. Lege auf dem ersten Gerät einen an und verbinde danach die anderen Geräte mit Tresor-ID + Passphrase.</p>

@@ -1,4 +1,4 @@
-import { app, acts, forms, lives, render, go, closeModal, popModal, toast, savePrefs, syncChips, accounts } from './ctx.js';
+import { app, acts, forms, lives, render, go, closeModal, popModal, toast, savePrefs, applyTheme, syncChips, accounts } from './ctx.js';
 import { normalizeState, compact } from './model.js';
 import * as kv from './store.js';
 import { openTx } from './forms.js';
@@ -151,6 +151,7 @@ async function init() {
   const [state, prefs] = await Promise.all([kv.get('state'), kv.get('prefs')]);
   if (state) app.state = compact(normalizeState(state));
   if (prefs) Object.assign(app.prefs, prefs);
+  applyTheme();
   routeFromHash();
   render();
   if (app.ui.openAdd) { app.ui.openAdd = false; openTx(); }

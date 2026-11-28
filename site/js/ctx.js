@@ -8,7 +8,7 @@ export const APP_VERSION = '0.3.9';
 
 export const app = {
   state: emptyState(),
-  prefs: { horizon: 365, lastAccountId: null, fcAccounts: ['total'], fcBudgets: true, fcOverdue: true },
+  prefs: { theme: 'auto', horizon: 365, lastAccountId: null, fcAccounts: ['total'], fcBudgets: true, fcOverdue: true },
   sync: { cfg: null, keys: null, server: null, status: 'off', message: '', busy: false },
   view: 'home',
   params: {},
@@ -33,6 +33,26 @@ export async function saveNow() {
   await kv.set('state', app.state);
 }
 export function savePrefs() { kv.set('prefs', app.prefs); }
+
+// ---------- theme ----------
+
+// app.prefs.theme is the choice ("auto" | "light" | "dark"); data-theme holds the resolved
+// value the CSS palette keys off, so "auto" can follow the system while the app is open.
+const THEME_KEY = 'mpz-theme';
+const darkMedia = window.matchMedia?.('(prefers-color-scheme: dark)');
+
+export function applyTheme() {
+  const t = app.prefs.theme;
+  const auto = darkMedia ? darkMedia.matches : true;
+  const resolved = t === 'light' || t === 'dark' ? t : auto ? 'dark' : 'light';
+  document.documentElement.dataset.theme = resolved;
+  // Mirror for js/theme.js, which paints the theme before the async prefs are loaded.
+  try { localStorage.setItem(THEME_KEY, t === 'light' || t === 'dark' ? t : 'auto'); } catch { /* storage blocked */ }
+  const meta = document.querySelector('meta[name="theme-color"]');
+  const bg = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  if (meta && bg) meta.content = bg;
+}
+darkMedia?.addEventListener?.('change', () => { if (!app.prefs.theme || app.prefs.theme === 'auto') applyTheme(); });
 
 export function commit(fn) {
   const r = fn(app.state);
