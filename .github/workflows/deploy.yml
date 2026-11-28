@@ -70,10 +70,11 @@ jobs:
       - name: Version erhöhen
         run: node dev/version.mjs --no-commit
 
-      - name: SSH-Schlüssel vorbereiten
+      - name: SSH vorbereiten
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
         run: |
           set -eu
           mkdir -p ~/.ssh
@@ -83,18 +84,37 @@ jobs:
           # -P '' statt Passphrase-Abfrage: ein geschützter Schlüssel scheitert sofort statt zu hängen.
           ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null 2>&1 \
             || { echo "::error::SSH_PRIVATE_KEY ist kein gültiger privater Schlüssel oder hat eine Passphrase"; exit 1; }
+
+          # AddressFamily inet gilt für jedes ssh: die Runner haben kein IPv6 und
+          # ssh würde sonst die AAAA-Adresse des Servers probieren (Network is unreachable).
+          cat > ~/.ssh/config <<'EOF'
+          Host *
+            AddressFamily inet
+            IdentitiesOnly yes
+            IdentityFile ~/.ssh/deploy_key
+            BatchMode yes
+            ConnectTimeout 15
+            StrictHostKeyChecking yes
+            UserKnownHostsFile ~/.ssh/known_hosts
+          EOF
+          chmod 600 ~/.ssh/config
+
           ssh-keyscan -4 -T 10 -H "$SSH_HOST" > ~/.ssh/known_hosts 2> /dev/null || true
           [ -s ~/.ssh/known_hosts ] \
             || { echo "::error::Hostschlüssel von $SSH_HOST nicht erreichbar (SSH-Port 22 offen?)"; exit 1; }
 
-      # lftp spiegelt per SFTP, dafür muss auf dem Server kein rsync installiert sein.
+          echo "SSH-Login testen …"
+          ssh "$SSH_USER@$SSH_HOST" 'echo "Login ok als $(whoami)"' \
+            || { echo "::error::SSH-Login als $SSH_USER fehlgeschlagen – Public Key beim SSH-Benutzer im Kundenmenü hinterlegt?"; exit 1; }
+
+      # Nur OpenSSH und tar: auf dem Server muss weder rsync noch lftp vorhanden sein.
       - name: site/ auf manitu spiegeln
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
           set -eu
-          # Ohne Ziel würde lftp ins Home spiegeln und dort --delete anwenden.
+          # Ohne Ziel würde unten im Home gespiegelt und gelöscht.
           case "${DEPLOY_PATH:?DEPLOY_PATH ist nicht gesetzt}" in
             /web/*/) ;;
             *) echo "::error::DEPLOY_PATH muss absolut unter /web/ liegen, ist: '$DEPLOY_PATH'"; exit 1 ;;
@@ -104,9 +124,23 @@ jobs:
           fi
           test -f site/index.html || { echo "::error::site/index.html fehlt"; exit 1; }
           echo "Deploy-Ziel: $DEPLOY_PATH"
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq lftp > /dev/null
-          lftp -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set sftp:connect-program 'ssh -4 -a -x -o IdentitiesOnly=yes -o ConnectTimeout=15 -i $HOME/.ssh/deploy_key'; set net:max-retries 3; set net:timeout 20; open -u $SSH_USER, sftp://$SSH_HOST; mirror -R --delete --exclude-glob .well-known/* --verbose site/ ${DEPLOY_PATH:?DEPLOY_PATH ist nicht gesetzt}; bye"
+          target="$SSH_USER@$SSH_HOST"
+
+          # 1) Hochladen
+          tar -czf - -C site . | ssh "$target" "mkdir -p '$DEPLOY_PATH' && tar -xzf - -C '$DEPLOY_PATH'"
+
+          # 2) Löschen, was lokal nicht mehr existiert (.well-known bleibt unangetastet)
+          ssh "$target" "cd '$DEPLOY_PATH' && find . -type f -not -path './.well-known/*' -printf '%P\n' | LC_ALL=C sort" > "$RUNNER_TEMP/remote.txt"
+          (cd site && find . -type f -printf '%P\n' | LC_ALL=C sort) > "$RUNNER_TEMP/local.txt"
+          comm -23 "$RUNNER_TEMP/remote.txt" "$RUNNER_TEMP/local.txt" > "$RUNNER_TEMP/stale.txt"
+          if [ -s "$RUNNER_TEMP/stale.txt" ]; then
+            echo "Entferne auf dem Server:"
+            sed 's/^/  /' "$RUNNER_TEMP/stale.txt"
+            tr '\n' '\0' < "$RUNNER_TEMP/stale.txt" | ssh "$target" "cd '$DEPLOY_PATH' && xargs -0 rm -f --"
+          else
+            echo "Keine veralteten Dateien auf dem Server."
+          fi
+          echo "Fertig: $(wc -l < "$RUNNER_TEMP/local.txt") Dateien hochgeladen."
 
       - name: Version committen
         run: |

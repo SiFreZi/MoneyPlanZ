@@ -107,12 +107,14 @@ weglassen.
 
 Statt manuell hochzuladen kann das auch GitHub Actions übernehmen:
 [`.github/workflows/deploy.yml`](.github/workflows/deploy.yml) spiegelt `site/` bei jedem
-Push auf `main` per SFTP (lftp) nach `/web/moneyplanz.soedel.com/`, erhöht vorher die
+Push auf `main` per SSH nach `/web/moneyplanz.soedel.com/` (Upload als tar-Stream, Aufräumen
+per `find`; auf dem Server werden weder `rsync` noch `lftp` gebraucht), erhöht vorher die
 Version und committet sie zurück. Dafür müssen im Repository drei Secrets liegen:
 `SSH_PRIVATE_KEY` (privater Schlüssel, dessen Public Key im Manitu-Kundenmenü beim
-SSH-Benutzer hinterlegt ist), `SSH_HOST` und `SSH_USER`. Auf dem Server wird kein `rsync`
-gebraucht. Die Verbindung läuft bewusst über IPv4 (`-4`), weil GitHub-Runner kein IPv6
-haben – der Host braucht also einen A-Record.
+SSH-Benutzer hinterlegt ist), `SSH_HOST` und `SSH_USER`. Die Verbindung läuft bewusst über
+IPv4 (`AddressFamily inet`), weil GitHub-Runner kein IPv6 haben – der Host braucht also
+einen A-Record. Der separate SFTP-Zugang auf Port 23 wird dafür nicht gebraucht; er liefert
+keine Shell.
 
 #### Zwischen Hostern umziehen
 
