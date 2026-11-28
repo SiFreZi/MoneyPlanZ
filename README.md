@@ -111,10 +111,13 @@ Push auf `main` per SSH nach `/web/moneyplanz.soedel.com/` (Upload als tar-Strea
 per `find`; auf dem Server werden weder `rsync` noch `lftp` gebraucht), erhöht vorher die
 Version und committet sie zurück. Dafür müssen im Repository drei Secrets liegen:
 `SSH_PRIVATE_KEY` (privater Schlüssel, dessen Public Key im Manitu-Kundenmenü beim
-SSH-Benutzer hinterlegt ist), `SSH_HOST` und `SSH_USER`. Die Verbindung läuft bewusst über
-IPv4 (`AddressFamily inet`), weil GitHub-Runner kein IPv6 haben – der Host braucht also
-einen A-Record. Der separate SFTP-Zugang auf Port 23 wird dafür nicht gebraucht; er liefert
-keine Shell.
+SSH-Benutzer hinterlegt ist), `SSH_HOST` und `SSH_USER`. Optional pinnt `SSH_HOST_KEY`
+(eine Zeile im `known_hosts`-Format) den Hostschlüssel; ohne das Secret wird er beim ersten
+Kontakt einmalig übernommen. Die Verbindung läuft bewusst über IPv4 (`AddressFamily inet`),
+weil GitHub-Runner kein IPv6 haben – der Host braucht also einen A-Record. Alle Schritte
+teilen sich über `ControlMaster` eine einzige TCP-Verbindung, damit Hoster nicht wegen
+vieler kurzer SSH-Verbindungen drosseln. Der separate SFTP-Zugang auf Port 23 wird dafür
+nicht gebraucht; er liefert keine Shell.
 
 #### Zwischen Hostern umziehen
 

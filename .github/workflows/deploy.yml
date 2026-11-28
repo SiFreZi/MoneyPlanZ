@@ -73,6 +73,7 @@ jobs:
       - name: SSH vorbereiten
         env:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+          SSH_HOST_KEY: ${{ secrets.SSH_HOST_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USER: ${{ secrets.SSH_USER }}
         run: |
@@ -85,27 +86,48 @@ jobs:
           ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null 2>&1 \
             || { echo "::error::SSH_PRIVATE_KEY ist kein gültiger privater Schlüssel oder hat eine Passphrase"; exit 1; }
 
-          # AddressFamily inet gilt für jedes ssh: die Runner haben kein IPv6 und
-          # ssh würde sonst die AAAA-Adresse des Servers probieren (Network is unreachable).
+          # AddressFamily inet: die Runner haben kein IPv6, ssh würde sonst die AAAA-Adresse
+          # probieren. ControlMaster: alle Schritte teilen sich eine einzige TCP-Verbindung,
+          # weil Hoster IPs drosseln, die kurz hintereinander viele Verbindungen aufbauen.
           cat > ~/.ssh/config <<'EOF'
           Host *
             AddressFamily inet
             IdentitiesOnly yes
             IdentityFile ~/.ssh/deploy_key
             BatchMode yes
-            ConnectTimeout 15
-            StrictHostKeyChecking yes
+            ConnectTimeout 20
+            ConnectionAttempts 1
+            ServerAliveInterval 15
+            StrictHostKeyChecking accept-new
             UserKnownHostsFile ~/.ssh/known_hosts
+            ControlMaster auto
+            ControlPath ~/.ssh/cm-%C
+            ControlPersist 120
           EOF
           chmod 600 ~/.ssh/config
 
-          ssh-keyscan -4 -T 10 -H "$SSH_HOST" > ~/.ssh/known_hosts 2> /dev/null || true
-          [ -s ~/.ssh/known_hosts ] \
-            || { echo "::error::Hostschlüssel von $SSH_HOST nicht erreichbar (SSH-Port 22 offen?)"; exit 1; }
+          # Optional: Hostschlüssel pinnen (eine Zeile im known_hosts-Format).
+          if [ -n "${SSH_HOST_KEY:-}" ]; then
+            printf '%s\n' "$SSH_HOST_KEY" > ~/.ssh/known_hosts
+            echo "Hostschlüssel aus dem Secret gepinnt."
+          fi
+
+          echo "Effektive SSH-Optionen:"
+          ssh -G "$SSH_USER@$SSH_HOST" \
+            | grep -E '^(addressfamily|identitiesonly|identityfile|stricthostkeychecking|connecttimeout|controlpath) ' \
+            | sed 's/^/  /'
 
           echo "SSH-Login testen …"
-          ssh "$SSH_USER@$SSH_HOST" 'echo "Login ok als $(whoami)"' \
-            || { echo "::error::SSH-Login als $SSH_USER fehlgeschlagen – Public Key beim SSH-Benutzer im Kundenmenü hinterlegt?"; exit 1; }
+          for i in 1 2 3 4; do
+            if ssh "$SSH_USER@$SSH_HOST" 'echo "Login ok als $(whoami)"'; then
+              echo "SSH-Verbindung steht."
+              exit 0
+            fi
+            echo "::warning::SSH-Versuch $i fehlgeschlagen, warte $((i * 15)) s (Hoster drosselt ggf. die Runner-IP)"
+            sleep $((i * 15))
+          done
+          echo "::error::SSH-Login als $SSH_USER fehlgeschlagen – Public Key beim SSH-Benutzer im Kundenmenü hinterlegt?"
+          exit 1
 
       # Nur OpenSSH und tar: auf dem Server muss weder rsync noch lftp vorhanden sein.
       - name: site/ auf manitu spiegeln
