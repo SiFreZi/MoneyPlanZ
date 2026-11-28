@@ -21,6 +21,39 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Läuft als Erstes, damit ein fehlendes oder falsch kopiertes Secret sofort
+      # im Klartext auffällt statt später als DNS-Fehler.
+      - name: Secrets prüfen
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USER: ${{ secrets.SSH_USER }}
+          SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+        run: |
+          set -eu
+          missing=0
+          for name in SSH_HOST SSH_USER SSH_PRIVATE_KEY; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::$name ist nicht gesetzt – Settings → Secrets and variables → Actions, Name exakt '$name'"
+              missing=1
+            fi
+          done
+          [ "$missing" -eq 0 ] || exit 1
+
+          # Nur der nackte Hostname: kein sftp://, kein Port, kein Pfad, keine Leerzeichen.
+          if [[ ! "$SSH_HOST" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+            echo "::error::SSH_HOST ist kein reiner Hostname (${#SSH_HOST} Zeichen) – erwartet z. B. 's12.manitu.net', ohne Protokoll, Port oder Pfad"
+            exit 1
+          fi
+          if ! getent hosts "$SSH_HOST" > /dev/null; then
+            echo "::error::SSH_HOST lässt sich nicht auflösen (${#SSH_HOST} Zeichen) – Tippfehler im Secret oder DNS noch nicht gesetzt"
+            exit 1
+          fi
+          if ! grep -q 'BEGIN .*PRIVATE KEY' <<< "$SSH_PRIVATE_KEY"; then
+            echo "::error::SSH_PRIVATE_KEY enthält keinen PEM-Schlüssel (erwartet '-----BEGIN … PRIVATE KEY-----')"
+            exit 1
+          fi
+          echo "Secrets plausibel: Host ${#SSH_HOST} Zeichen, Benutzer ${#SSH_USER} Zeichen, Schlüssel ${#SSH_PRIVATE_KEY} Zeichen"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -41,10 +74,17 @@ jobs:
           SSH_PRIVATE_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
           SSH_HOST: ${{ secrets.SSH_HOST }}
         run: |
+          set -eu
           mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
           printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          ssh-keyscan -H "$SSH_HOST" >> ~/.ssh/known_hosts
+          # -P '' statt Passphrase-Abfrage: ein geschützter Schlüssel scheitert sofort statt zu hängen.
+          ssh-keygen -y -P '' -f ~/.ssh/deploy_key > /dev/null 2>&1 \
+            || { echo "::error::SSH_PRIVATE_KEY ist kein gültiger privater Schlüssel oder hat eine Passphrase"; exit 1; }
+          ssh-keyscan -T 10 -H "$SSH_HOST" > ~/.ssh/known_hosts 2> /dev/null || true
+          [ -s ~/.ssh/known_hosts ] \
+            || { echo "::error::Hostschlüssel von $SSH_HOST nicht erreichbar (SSH-Port 22 offen?)"; exit 1; }
 
       # lftp spiegelt per SFTP, dafür muss auf dem Server kein rsync installiert sein.
       - name: site/ auf manitu spiegeln
@@ -65,7 +105,7 @@ jobs:
           echo "Deploy-Ziel: $DEPLOY_PATH"
           sudo apt-get update -qq
           sudo apt-get install -y -qq lftp > /dev/null
-          lftp -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set sftp:connect-program 'ssh -a -x -i $HOME/.ssh/deploy_key'; set net:max-retries 3; open -u $SSH_USER, sftp://$SSH_HOST; mirror -R --delete --exclude-glob .well-known/* --verbose site/ ${DEPLOY_PATH:?DEPLOY_PATH ist nicht gesetzt}; bye"
+          lftp -e "set cmd:fail-exit yes; set sftp:auto-confirm yes; set sftp:connect-program 'ssh -a -x -o IdentitiesOnly=yes -o ConnectTimeout=15 -i $HOME/.ssh/deploy_key'; set net:max-retries 3; set net:timeout 20; open -u $SSH_USER, sftp://$SSH_HOST; mirror -R --delete --exclude-glob .well-known/* --verbose site/ ${DEPLOY_PATH:?DEPLOY_PATH ist nicht gesetzt}; bye"
 
       - name: Version committen
         run: |
