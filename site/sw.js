@@ -45,9 +45,10 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.includes('/api/')) return;
-  // Network first (fresh after a deploy), cache as offline fallback.
+  // Network first (fresh after a deploy), cache as offline fallback. "no-cache" revalidates against the
+  // server instead of trusting a heuristically cached copy, which otherwise pins an old app.css for days.
   e.respondWith(
-    fetch(e.request).then((res) => {
+    fetch(e.request, { cache: 'no-cache' }).then((res) => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); }
       return res;
     }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('index.html'))),
