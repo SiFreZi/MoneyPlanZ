@@ -111,7 +111,8 @@ Push auf `main` per SFTP (lftp) nach `/web/moneyplanz.soedel.com/`, erhöht vorh
 Version und committet sie zurück. Dafür müssen im Repository drei Secrets liegen:
 `SSH_PRIVATE_KEY` (privater Schlüssel, dessen Public Key im Manitu-Kundenmenü beim
 SSH-Benutzer hinterlegt ist), `SSH_HOST` und `SSH_USER`. Auf dem Server wird kein `rsync`
-gebraucht.
+gebraucht. Die Verbindung läuft bewusst über IPv4 (`-4`), weil GitHub-Runner kein IPv6
+haben – der Host braucht also einen A-Record.
 
 #### Zwischen Hostern umziehen
 
