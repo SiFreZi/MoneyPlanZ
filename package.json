@@ -1,7 +1,7 @@
 {
   "name": "moneyplanz",
   "private": true,
-  "version": "0.3.15",
+  "version": "0.3.16",
   "type": "module",
   "scripts": {
     "dev": "node dev/server.mjs",
