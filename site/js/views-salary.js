@@ -3,11 +3,11 @@ import {
 } from './ctx.js';
 import { live, PERIODS } from './model.js';
 import { esc, fmtMoney, fmtDate, fmtDateShort, fmtMonth, sum, addMonths, diffDays } from './util.js';
-import { matchesBudget } from './engine.js';
+import { matchesBudget, planned } from './engine.js';
 import {
   collect, aggregate, topN, sankeyModel, groupKeys, salaryReceipts, salaryCycleStarts, salaryMonths,
 } from './analysis.js';
-import { COLORS, REST_COLOR, sankey } from './viz.js';
+import { COLORS, REST_COLOR, SAVED_COLOR, sankey } from './viz.js';
 import { txItem } from './views-main.js';
 
 const FLOWS = { all: 'Alles', booked: 'Nur gebucht', planned: 'Nur geplant' };
@@ -39,13 +39,52 @@ function incomeTags() {
 
 function periodsFor(t) {
   const c = cfg();
-  const need = addMonths(t, -13);
-  const firstTx = live(app.state, 'transactions').reduce((m, x) => (x.date < m ? x.date : m), null);
-  const floor = addMonths(t, -60);
-  const lookback = firstTx && firstTx < need ? firstTx : need;
-  const from = lookback < floor ? floor : lookback;
+  // 13 months back is enough for the picker; salaryMonths extends both ends from the pattern.
+  const from = addMonths(t, -13);
   const receipts = salaryReceipts(app.state, { tags: c.tags, from, to: addMonths(t, 13), includePlanned: true });
   return { receipts, periods: salaryMonths(salaryCycleStarts(receipts), { today: t }) };
+}
+
+const SAVINGS_TYPES = new Set(['spar', 'depot']);
+
+// Where the unspent salary went: net transfers into savings accounts (spar / depot) from the
+// selected accounts, capped at what is actually left over. The rest stays unplanned.
+function savingsSplit({ from, to, accountIds, today, overdue, includeRealized, includePlanned, limit }) {
+  if (!(limit > 0)) return { groups: [], left: 0 };
+  const savings = new Set(live(app.state, 'accounts').filter((a) => SAVINGS_TYPES.has(a.type)).map((a) => a.id));
+  if (!savings.size) return { groups: [], left: limit };
+  const scope = (id) => !accountIds.length || accountIds.includes(id);
+  const moves = [];
+  if (includeRealized) {
+    for (const x of live(app.state, 'transactions')) {
+      if (x.kind === 'transfer' && x.date >= from && x.date <= to) moves.push(x);
+    }
+  }
+  if (includePlanned) {
+    const start = overdue ? from : from > today ? from : today;
+    if (start <= to) {
+      for (const o of planned(app.state, start, to)) {
+        if (o.kind === 'transfer' && o.date >= from && o.date <= to) moves.push(o);
+      }
+    }
+  }
+  const net = new Map();
+  for (const m of moves) {
+    const amt = Math.abs(m.amount) || 0;
+    const fromSav = savings.has(m.accountId), toSav = savings.has(m.toAccountId);
+    if (!amt || fromSav === toSav) continue;
+    if (toSav && scope(m.accountId)) net.set(m.toAccountId, (net.get(m.toAccountId) || 0) + amt);
+    else if (fromSav && scope(m.toAccountId)) net.set(m.accountId, (net.get(m.accountId) || 0) - amt);
+  }
+  let left = limit;
+  const groups = [];
+  for (const [id, sum] of [...net].sort((a, b) => b[1] - a[1])) {
+    const v = Math.min(sum, left);
+    if (v <= 0) continue;
+    left -= v;
+    groups.push({ key: 'acc|' + id, label: plainAcc(id), sum: v });
+  }
+  return { groups, left };
 }
 
 function pickIndex(periods, t, key) {
@@ -169,10 +208,16 @@ app.views.salary = {
     const incGroups = prefixed(topN(aggregate(flowItems, 'tag', 'in', plainAcc), 6), 'tagin');
     const outGroups = colorize(prefixed(topN(aggregate(flowItems, 'tag', 'out', plainAcc), 10), 'tag'));
     const catColor = new Map(outGroups.map((g) => [g.key, g.color]));
+    const flowSaldo = Math.max(0, sum(incGroups, (g) => g.sum) - sum(outGroups, (g) => g.sum));
+    const savings = savingsSplit({
+      from: period.start, to: period.end, accountIds: c.accounts, today: t, overdue: openPeriod,
+      includeRealized: c.flow !== 'planned', includePlanned: c.flow !== 'booked', limit: flowSaldo,
+    });
     const model = sankeyModel({
       incomeGroups: incGroups, expenseGroups: outGroups,
       hubLabel: incGroups.length ? 'Einnahmen' : 'Ausgaben',
       withPayees: c.payees, accName: plainAcc,
+      savingGroups: savings.groups, leftoverLabel: 'unverplant',
     });
 
     const allOutGroups = colorize(prefixed(topN(aggregate(allItems, 'tag', 'out', plainAcc), 10), 'tag'));
@@ -233,7 +278,8 @@ app.views.salary = {
       <div class="sal-status">
         <span>${status}</span>
         ${salaryTotal ? `<span>${c.accounts.length ? 'Gehaltseingänge (alle Konten)' : 'Gehaltseingänge'}: <b>${fmtMoney(salaryTotal)}</b>${salaryIn.length > 1 ? ` · ${salaryIn.length} Eingänge` : ''}${salaryIn[0] ? ` · ab ${fmtDate(salaryIn[0].date)}` : ''}</span>` : ''}
-        ${period.estimated ? '<span class="warn">Ende geschätzt – nächster Gehaltseingang unbekannt</span>' : ''}
+        ${!period.startKnown ? '<span class="warn">Beginn geschätzt – vor dem ersten erfassten Gehaltseingang</span>'
+          : !period.endKnown ? '<span class="warn">Ende geschätzt – nächster Gehaltseingang unbekannt</span>' : ''}
       </div>
       <div class="chips"><span class="muted small">Gehalt:</span>${tagChips(c, tagList)}</div>
       <div class="chips"><span class="muted small">Konten:</span>${accChips(c)}${c.accounts.length ? '<button class="chip" data-act="salAccAll">alle Konten</button>' : '<span class="muted small">alle</span>'}</div>
@@ -263,6 +309,12 @@ app.views.salary = {
       <div class="seg small">${Object.entries(FLOWS).map(([k, l]) => `<button class="${c.flow === k ? 'on' : ''}" data-act="salFlow" data-k="${k}">${l}</button>`).join('')}</div>
       <p class="muted small">${flowText} Breite = Betrag${c.payees ? ', rechts die Empfänger' : ''}. Antippen filtert die Liste.</p>
       ${sankey(model, { width: Math.max(innerWidth(), c.payees ? 560 : 340), colorOf: (k) => catColor.get(k) || COLORS[0], focus: c.focus, act: 'salFocus' })}
+      ${flowSaldo > 0 ? `<div class="sal-split">
+        <span class="muted small">Übrig ${fmtMoney(flowSaldo)}:</span>
+        ${savings.groups.map((g) => `<span class="chip"><i class="dot" style="background:${SAVED_COLOR}"></i>gespart · ${esc(g.label)} ${fmtMoney(g.sum)}</span>`).join('')}
+        ${savings.left > 0 ? `<span class="chip"><i class="dot" style="background:${REST_COLOR}"></i>unverplant ${fmtMoney(savings.left)}</span>` : ''}
+      </div>
+      <p class="muted small">„gespart“ = Umbuchungen auf Spar- und Depotkonten im Zeitraum, „unverplant“ = der Rest, der einfach auf dem Konto bleibt.</p>` : ''}
     </section>
 
     <section class="card">

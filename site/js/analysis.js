@@ -221,8 +221,8 @@ export function salaryCycleStarts(receipts, { mergeDays = 8 } = {}) {
 }
 
 // A salary month runs from one receipt to the day before the next one. It is named after the
-// month that holds most of its days (salary on 25 July -> "August"). A missing next receipt is
-// estimated from the median gap so the current month is still usable.
+// month that holds most of its days (salary on 25 July -> "August"). Missing edges are
+// estimated from the usual gap so today always falls into a salary month.
 export function salaryMonths(starts, { today, horizonDays = 400, maxPeriods = 400 } = {}) {
   const ds = [...new Set(starts)].filter(Boolean).sort();
   if (!ds.length) return [];
@@ -236,20 +236,27 @@ export function salaryMonths(starts, { today, horizonDays = 400, maxPeriods = 40
   const monthly = gap >= 26 && gap <= 35 && Math.max(...days) - Math.min(...days) <= 7;
   const anchorDay = monthly ? Math.max(...days) : 0;
   const nextPoint = (d) => (monthly ? addMonths(d, 1, anchorDay) : addDays(d, gap));
+  const prevPoint = (d) => (monthly ? addMonths(d, -1, anchorDay) : addDays(d, -gap));
   const points = [...ds];
+  // The first tagged salary can lie in the future (tag added recently, salary paid early):
+  // extend backwards so today still has a month instead of everything starting in the future.
+  for (let i = 0; i < 24 && points[0] > today; i++) points.unshift(prevPoint(points[0]));
   const target = addDays(today, horizonDays);
   for (let i = 0; i < maxPeriods && points[points.length - 1] <= target; i++) {
     points.push(nextPoint(points[points.length - 1]));
   }
+  const known = new Set(ds);
   const out = [];
   for (let i = 0; i < points.length; i++) {
     const start = points[i];
     const nextStart = points[i + 1] || nextPoint(start);
     const end = addDays(nextStart, -1);
     const mid = addDays(start, Math.floor(diffDays(start, end) / 2));
+    const startKnown = known.has(start), endKnown = known.has(nextStart);
     out.push({
       key: start, start, end, nextStart, month: mid.slice(0, 7),
-      estimated: i >= ds.length - 1, current: start <= today && today <= end,
+      startKnown, endKnown, estimated: !startKnown || !endKnown,
+      current: start <= today && today <= end,
     });
   }
   return out;
@@ -258,7 +265,9 @@ export function salaryMonths(starts, { today, horizonDays = 400, maxPeriods = 40
 // ---------- sankey ----------
 
 // Builds layered nodes/links: [income groups] -> hub -> [expense groups] (-> [payees]).
-export function sankeyModel({ incomeGroups, expenseGroups, hubLabel, withPayees, payeesPer = 3, accName }) {
+// With savingGroups the "Gespart" rest is split into those destinations plus a leftover node
+// (e.g. money moved to savings accounts vs. money that is still unplanned).
+export function sankeyModel({ incomeGroups, expenseGroups, hubLabel, withPayees, payeesPer = 3, accName, savingGroups = null, leftoverLabel = 'Gespart' }) {
   const nodes = [];
   const links = [];
   const add = (n) => { nodes.push(n); return nodes.length - 1; };
@@ -282,8 +291,19 @@ export function sankeyModel({ incomeGroups, expenseGroups, hubLabel, withPayees,
     }
   }
   if (incomeGroups.length && incTotal > outTotal) {
-    const n = add({ label: 'Gespart', col: off + 1, value: incTotal - outTotal, kind: 'saved' });
-    links.push({ s: hub, t: n, v: incTotal - outTotal, kind: 'saved' });
+    let rest = incTotal - outTotal;
+    if (savingGroups) {
+      for (const g of savingGroups) {
+        const v = Math.min(g.sum, rest);
+        if (v <= 0) continue;
+        rest -= v;
+        links.push({ s: hub, t: add({ label: g.label, col: off + 1, value: v, kind: 'saved', key: g.key }), v, kind: 'saved', key: g.key });
+      }
+    }
+    if (rest > 0) {
+      const leftover = savingGroups ? leftoverLabel : 'Gespart';
+      links.push({ s: hub, t: add({ label: leftover, col: off + 1, value: rest, kind: savingGroups ? 'unplanned' : 'saved' }), v: rest, kind: 'saved' });
+    }
   }
   return { nodes, links, incTotal, outTotal };
 }

@@ -173,7 +173,8 @@ export function hbars(groups, { act = 'anFocus', max, fmt = fmtMoney, extra } = 
 
 // ---------- sankey ----------
 
-const SANKEY_COLORS = { in: '#2bb673', deficit: '#f5a623', saved: '#14b8c4' };
+export const SAVED_COLOR = '#14b8c4';
+const SANKEY_COLORS = { in: '#2bb673', deficit: '#f5a623', saved: SAVED_COLOR, unplanned: REST_COLOR };
 
 export function sankey(model, { width = 900, colorOf = () => COLORS[0], act = 'anFocus', focus } = {}) {
   const { nodes, links } = model;

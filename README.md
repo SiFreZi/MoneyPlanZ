@@ -21,7 +21,7 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Planung | Wiederkehrend alle *n* Tage/Wochen/Monate/Jahre, Enddatum, einzelne Termine auslassen, pausieren; Monatskalender |
 | Prognose | Kontostand je Konto und gesamt für 3 M bis 10 J; gebucht durchgezogen, geplant gestrichelt; Tiefpunkt-Warnung; Monatstabelle |
 | Auswertung | Zeitraum (auch künftig mit geplanten Buchungen), Konten, Ausgaben/Einnahmen; **Tags mit und/oder/nicht und Klammern kombinieren**; Vergleich mit der Vorperiode; Torte nach Tag/Empfänger/Konto/Wochentag/Monat; gestapelter Verlauf; **Sankey-Geldfluss** Einnahmen → Kategorien → Empfänger (+ gespart / aus Rücklagen); Einnahmen-vs.-Ausgaben-Balken mit Saldo; Kalender-Heatmap; Top-Empfänger; Antippen filtert die Buchungsliste; Auswertungen speichern (werden synchronisiert); CSV-Export |
-| Gehaltsmonat | Zeitraum vom Gehaltseingang bis zum nächsten Gehaltseingang (benannt nach dem Monat mit den meisten Tagen, z. B. Gehalt am 25. Juli → **August**); gebucht vs. noch offen, Kategorien, Budgets, Sankey (alles / nur gebucht / nur geplant), Kontenfilter; Fortschritt „Tag X von Y“ und Rest pro Tag; erkennt Gehalt über einen wählbaren Tag (Standard `#gehalt`) und geplante Gehaltseingänge |
+| Gehaltsmonat | Zeitraum vom Gehaltseingang bis zum nächsten Gehaltseingang (benannt nach dem Monat mit den meisten Tagen, z. B. Gehalt am 25. Juli → **August**); gebucht vs. noch offen, Kategorien, Budgets, Sankey (alles / nur gebucht / nur geplant) mit Aufteilung von „Gespart“ auf Spar-/Depotkonten und „unverplant“, Kontenfilter; Fortschritt „Tag X von Y“ und Rest pro Tag; erkennt Gehalt über einen wählbaren Tag (Standard `#gehalt`) und geplante Gehaltseingänge |
 | Budgets | z. B. *Taschengeld 200 € / Monat* für `#taschengeld`; Rest, frei verfügbar, pro Tag; Übertrag; Monatsbeginn frei wählbar; optional in der Prognose eingeplant |
 | Sparziele | Zielbetrag + optional Datum auf einem Konto; „erreicht am“ aus der Prognose, nötige Monatsrate |
 | Kredite | Annuität aus Restschuld, Zins, Rate (oder Laufzeit → Rate); Enddatum, Zinsen gesamt/offen, Tilgungsplan, Sondertilgungen; Raten erscheinen in der Prognose |
@@ -174,12 +174,21 @@ Gehaltseingang. Er ist nach dem Monat benannt, in dem die meisten Tage liegen: G
   Wiederkehrende Gehaltseingänge zählen auch, damit künftige Gehaltsmonate schon vor dem
   Geldeingang sichtbar sind. Ist der nächste Eingang unbekannt, wird das Ende aus dem
   üblichen Abstand geschätzt und als „Ende geschätzt“ markiert.
+- **Immer wählbar:** Liegt der erste erfasste Gehaltseingang noch in der Zukunft (Tag erst
+  kürzlich vergeben, Gehalt schon im Voraus gebucht), wird die Liste nach hinten ergänzt –
+  der aktuelle Monat ist dann mit „≈“ und „Beginn geschätzt“ markiert und trotzdem
+  auswählbar.
 - **Mehrere Eingänge pro Monat:** Überweisungen von zwei Gebern, Boni oder Weihnachtsgeld
   starten keinen neuen Zeitraum. Der größte Eingang eines Monats setzt den Startpunkt.
 - **Gebucht und geplant:** Die Kacheln und Balken zeigen, was bereits gebucht ist und was
   bis zum Ende noch ansteht. Überfällige geplante Buchungen im Gehaltsmonat zählen als
   offen und sind als „überfällig“ markiert. Die Liste und der Sankey lassen sich auf
   **alles**, **nur gebucht** oder **nur geplant** umschalten.
+- **Wohin das Gesparte ging:** Im Sankey ist „Gespart“ aufgeteilt in die Spar- und
+  Depotkonten, auf die im Zeitraum umgebucht wurde (netto, also abzüglich Rückbuchungen),
+  und in **„unverplant“** – der Teil, der einfach auf dem Konto bleibt. Unter dem Diagramm
+  stehen dieselben Beträge noch einmal. Umbuchungen zwischen Girokonten oder auf Bargeld
+  zählen nicht als Sparen.
 - **Konten:** Die Auswahl filtert Einnahmen, Ausgaben, Sankey und Budgetausgaben. Der
   Zeitraum selbst kommt immer aus den Gehaltseingängen (auch auf einem nicht gewählten
   Konto).
@@ -217,7 +226,7 @@ Gehaltseingang. Er ist nach dem Monat benannt, in dem die meisten Tage liegen: G
 ## Lokal testen
 
 ```powershell
-npm test            # 50 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt (Node + PHP), Tag-Ausdrücke, Auswertung, Version
+npm test            # 53 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt (Node + PHP), Tag-Ausdrücke, Auswertung, Version
 npm run build       # dasselbe wie npm test – reiner Build ohne Nebenwirkungen (für CI)
 npm run release     # Build + Version erhöhen (Patch) und als v0.3.9 committen
 npm run bump        # nur Version erhöhen und committen; --minor / --major / --no-commit / --dry-run

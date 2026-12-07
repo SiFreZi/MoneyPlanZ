@@ -350,3 +350,6 @@ details code, .an-filter code { background: var(--bg2); border: 1px solid var(--
 .sal-line .bar { margin: 0; }
 .sal-sub { margin: -.1rem 0 .35rem; }
 .sal-pick { width: 100%; max-width: 26rem; margin-top: .4rem; }
+
+.sal-split { display: flex; flex-wrap: wrap; gap: .35rem .4rem; align-items: center; margin-top: .5rem; }
+.sal-split .chip { cursor: default; }

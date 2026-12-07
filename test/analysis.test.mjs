@@ -192,3 +192,40 @@ test('salaryReceipts uses the chosen tag and includes planned salary', () => {
   assert.deepEqual(rec.map((x) => [x.date, x.amount]), [['2026-07-10', 2500], ['2026-07-25', 300000], ['2026-08-25', 300000]]);
   assert.deepEqual(salaryCycleStarts(rec), ['2026-07-25', '2026-08-25']);
 });
+
+test('sankey splits the saved rest into destinations and the unplanned remainder', () => {
+  const incomeGroups = [{ key: 'g', label: 'Gehalt', sum: 3000 }];
+  const expenseGroups = [{ key: 'a', label: 'A', sum: 1000, items: [] }];
+  const mdl = sankeyModel({
+    incomeGroups, expenseGroups, hubLabel: 'Einnahmen',
+    savingGroups: [{ key: 'acc|x', label: 'Tagesgeld', sum: 500 }], leftoverLabel: 'unverplant',
+  });
+  assert.equal(mdl.nodes.find((n) => n.label === 'Tagesgeld').value, 500);
+  assert.equal(mdl.nodes.find((n) => n.kind === 'unplanned').value, 1500);
+  assert.equal(mdl.nodes.find((n) => n.kind === 'unplanned').label, 'unverplant');
+  const hubIn = mdl.links.filter((l) => mdl.nodes[l.t].hub).reduce((x, l) => x + l.v, 0);
+  const hubOut = mdl.links.filter((l) => mdl.nodes[l.s].hub).reduce((x, l) => x + l.v, 0);
+  assert.equal(hubIn, hubOut);
+});
+
+test('sankey caps savings at what is left and keeps the plain label without groups', () => {
+  const incomeGroups = [{ key: 'g', label: 'Gehalt', sum: 3000 }];
+  const expenseGroups = [{ key: 'a', label: 'A', sum: 1000, items: [] }];
+  const cap = sankeyModel({ incomeGroups, expenseGroups, hubLabel: 'E', savingGroups: [{ key: 'k', label: 'Depot', sum: 5000 }], leftoverLabel: 'u' });
+  assert.equal(cap.nodes.find((n) => n.label === 'Depot').value, 2000);
+  assert.equal(cap.nodes.some((n) => n.kind === 'unplanned'), false);
+  const none = sankeyModel({ incomeGroups, expenseGroups, hubLabel: 'E', savingGroups: [], leftoverLabel: 'u' });
+  assert.equal(none.nodes.find((n) => n.kind === 'unplanned').value, 2000);
+  const plain = sankeyModel({ incomeGroups, expenseGroups, hubLabel: 'E' });
+  assert.equal(plain.nodes.find((n) => n.kind === 'saved').label, 'Gespart');
+});
+
+test('salary months reach back when the first receipt is still ahead', () => {
+  const months = salaryMonths(['2026-12-27'], { today: '2026-12-08' });
+  const cur = months.find((m) => m.current);
+  assert.ok(cur, 'today must fall into a salary month');
+  assert.deepEqual([cur.start, cur.end, cur.month], ['2026-11-27', '2026-12-26', '2026-12']);
+  assert.equal(cur.startKnown, false);
+  assert.equal(cur.endKnown, true);
+  assert.equal(months.find((m) => m.start === '2026-12-27').startKnown, true);
+});
