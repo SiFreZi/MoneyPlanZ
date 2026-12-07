@@ -338,3 +338,15 @@ details code, .an-filter code { background: var(--bg2); border: 1px solid var(--
 .saved-chip button { border: 0; background: none; color: inherit; font: inherit; padding: .25rem .6rem; cursor: pointer; }
 .saved-chip .x { padding-left: .2rem; opacity: .6; }
 .viz-tip { position: fixed; z-index: 70; pointer-events: none; background: var(--bg2); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .4rem .6rem; font-size: .8rem; box-shadow: var(--shadow); max-width: 280px; }
+
+/* salary month */
+.sal-nav { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+.sal-title { display: flex; flex-direction: column; min-width: 10rem; }
+.sal-title b { font-size: 1.05rem; }
+.sal-days { height: 6px; border-radius: 99px; background: var(--bg2); overflow: hidden; margin: .6rem 0 .3rem; }
+.sal-days i { display: block; height: 100%; background: var(--accent); }
+.sal-status { display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: .85rem; margin-bottom: .2rem; }
+.sal-line { display: grid; grid-template-columns: 5.5rem 1fr 5rem; gap: .6rem; align-items: center; font-size: .85rem; margin-top: .6rem; }
+.sal-line .bar { margin: 0; }
+.sal-sub { margin: -.1rem 0 .35rem; }
+.sal-pick { width: 100%; max-width: 26rem; margin-top: .4rem; }

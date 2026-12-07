@@ -62,7 +62,8 @@ export function buckets({ from, to }, gran) {
 // ---------- data ----------
 
 // Income/expense items in the range (transfers never count). `test` is a tag predicate.
-export function collect(state, { from, to, accountIds = [], test = () => true, includePlanned = false, today }) {
+// With includeOverdue, planned occurrences before today are included too (still flagged planned).
+export function collect(state, { from, to, accountIds = [], test = () => true, includePlanned = false, includeOverdue = false, today }) {
   const accOk = (id) => !accountIds.length || accountIds.includes(id);
   const out = [];
   for (const t of live(state, 'transactions')) {
@@ -71,11 +72,11 @@ export function collect(state, { from, to, accountIds = [], test = () => true, i
     out.push({ key: 't:' + t.id, id: t.id, date: t.date, amount: t.amount, tags: t.tags || [], payee: t.payee || '', note: t.note || '', accountId: t.accountId, planned: false });
   }
   if (includePlanned) {
-    const start = from > today ? from : today;
+    const start = includeOverdue ? from : from > today ? from : today;
     if (start <= to) {
       for (const o of planned(state, start, to)) {
         if (o.kind === 'transfer' || !accOk(o.accountId) || !test(o.tags || [])) continue;
-        out.push({ key: o.key, occKey: o.key, date: o.date, amount: o.amount, tags: o.tags || [], payee: o.payee || o.label, note: '', accountId: o.accountId, planned: true });
+        out.push({ key: o.key, occKey: o.key, date: o.date, amount: o.amount, tags: o.tags || [], payee: o.payee || o.label, note: '', accountId: o.accountId, planned: true, overdue: o.date < today });
       }
     }
   }
@@ -177,6 +178,81 @@ export function totals(items, kind, range) {
   const months = Math.max(1, (diffDays(range.from, range.to) + 1) / 30.44);
   const max = items.reduce((m, i) => (v(i) > (m ? v(m) : 0) ? i : m), null);
   return { total, count: vals.length, avg: vals.length ? Math.round(total / vals.length) : 0, perMonth: Math.round(total / months), max };
+}
+
+// ---------- salary months ----------
+
+// Salary receipts in [from, to] that carry one of `tags`: realized transactions plus, if
+// wanted, planned income occurrences (so future salary months exist before the money arrives).
+export function salaryReceipts(state, { tags = [], from, to, includePlanned = true } = {}) {
+  if (!tags.length || !from || !to) return [];
+  const match = (x) => x.kind !== 'transfer' && x.amount > 0 && (x.tags || []).some((t) => tags.includes(t));
+  const out = [];
+  for (const t of live(state, 'transactions')) {
+    if (t.date >= from && t.date <= to && match(t)) out.push({ date: t.date, amount: t.amount, planned: false });
+  }
+  if (includePlanned) {
+    for (const o of planned(state, from, to)) {
+      if (o.date >= from && o.date <= to && match(o)) out.push({ date: o.date, amount: o.amount, planned: true });
+    }
+  }
+  return out.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : b.amount - a.amount));
+}
+
+// One cycle start per month: the largest receipt anchors the cycle, so a bonus or a second
+// earner in the same month does not split it. Starts a few days apart (salary slipping over
+// a month end) are merged.
+export function salaryCycleStarts(receipts, { mergeDays = 8 } = {}) {
+  // A past planned occurrence that never arrived (e.g. a yearly bonus schedule) must not
+  // invent a cycle start; future planned salary still extends the current month.
+  const lastRealized = receipts.reduce((m, r) => (!r.planned && r.date > m ? r.date : m), '');
+  const usable = lastRealized ? receipts.filter((r) => !r.planned || r.date >= lastRealized) : receipts;
+  const byMonth = new Map();
+  for (const r of usable) {
+    const m = r.date.slice(0, 7);
+    const cur = byMonth.get(m);
+    if (!cur || r.amount > cur.amount || (r.amount === cur.amount && r.date < cur.date)) byMonth.set(m, r);
+  }
+  const out = [];
+  for (const date of [...byMonth.values()].map((r) => r.date).sort()) {
+    if (!out.length || diffDays(out[out.length - 1], date) > mergeDays) out.push(date);
+  }
+  return out;
+}
+
+// A salary month runs from one receipt to the day before the next one. It is named after the
+// month that holds most of its days (salary on 25 July -> "August"). A missing next receipt is
+// estimated from the median gap so the current month is still usable.
+export function salaryMonths(starts, { today, horizonDays = 400, maxPeriods = 400 } = {}) {
+  const ds = [...new Set(starts)].filter(Boolean).sort();
+  if (!ds.length) return [];
+  const gaps = [];
+  for (let i = 1; i < ds.length; i++) gaps.push(diffDays(ds[i - 1], ds[i]));
+  gaps.sort((a, b) => a - b);
+  const gap = gaps.length ? Math.max(1, gaps[Math.floor(gaps.length / 2)]) : 30;
+  // Monthly salaries keep their day of month (31st -> 28th/29th/30th instead of drifting).
+  // A 4-weekly cycle also has ~28-day gaps but wanders through the month, so check the days too.
+  const days = ds.map((d) => Number(d.slice(8, 10)));
+  const monthly = gap >= 26 && gap <= 35 && Math.max(...days) - Math.min(...days) <= 7;
+  const anchorDay = monthly ? Math.max(...days) : 0;
+  const nextPoint = (d) => (monthly ? addMonths(d, 1, anchorDay) : addDays(d, gap));
+  const points = [...ds];
+  const target = addDays(today, horizonDays);
+  for (let i = 0; i < maxPeriods && points[points.length - 1] <= target; i++) {
+    points.push(nextPoint(points[points.length - 1]));
+  }
+  const out = [];
+  for (let i = 0; i < points.length; i++) {
+    const start = points[i];
+    const nextStart = points[i + 1] || nextPoint(start);
+    const end = addDays(nextStart, -1);
+    const mid = addDays(start, Math.floor(diffDays(start, end) / 2));
+    out.push({
+      key: start, start, end, nextStart, month: mid.slice(0, 7),
+      estimated: i >= ds.length - 1, current: start <= today && today <= end,
+    });
+  }
+  return out;
 }
 
 // ---------- sankey ----------

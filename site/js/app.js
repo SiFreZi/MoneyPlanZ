@@ -5,10 +5,11 @@ import { openTx } from './forms.js';
 import './views-main.js';
 import './views-more.js';
 import './views-analysis.js';
+import './views-salary.js';
 import './views-search.js';
 import { initSync, scheduleSync, doSync, beginImport } from './views-settings.js';
 
-const VIEWS = ['home', 'tx', 'plan', 'forecast', 'analysis', 'budgets', 'goals', 'accounts', 'import', 'search', 'settings', 'more'];
+const VIEWS = ['home', 'tx', 'plan', 'forecast', 'analysis', 'salary', 'budgets', 'goals', 'accounts', 'import', 'search', 'settings', 'more'];
 
 function routeFromHash() {
   const [view, id] = location.hash.replace(/^#/, '').split('/');

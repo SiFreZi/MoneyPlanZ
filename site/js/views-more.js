@@ -170,7 +170,7 @@ app.views.accounts = {
 app.views.more = {
   render() {
     const items = [
-      ['search', '🔍', 'Alles durchsuchen'], ['plan', '📅', 'Planung & Kalender'], ['analysis', '📊', 'Auswertung & Geldfluss'], ['budgets', '💶', 'Budgets'], ['goals', '🎯', 'Sparziele & Kredite'],
+      ['search', '🔍', 'Alles durchsuchen'], ['plan', '📅', 'Planung & Kalender'], ['analysis', '📊', 'Auswertung & Geldfluss'], ['salary', '🗓️', 'Gehaltsmonat'], ['budgets', '💶', 'Budgets'], ['goals', '🎯', 'Sparziele & Kredite'],
       ['accounts', '🏦', 'Konten'], ['import', '📥', 'Kontoauszug importieren'], ['settings', '⚙️', 'Sync & Einstellungen'],
     ];
     return `<section class="card"><ul class="list menu">${items.map(([v, i, l]) => `<li class="item" data-act="go" data-view="${v}"><div class="ico">${i}</div><div class="main"><div class="title">${l}</div></div><div class="amt">›</div></li>`).join('')}</ul></section>

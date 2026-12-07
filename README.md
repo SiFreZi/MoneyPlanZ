@@ -21,6 +21,7 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Planung | Wiederkehrend alle *n* Tage/Wochen/Monate/Jahre, Enddatum, einzelne Termine auslassen, pausieren; Monatskalender |
 | Prognose | Kontostand je Konto und gesamt für 3 M bis 10 J; gebucht durchgezogen, geplant gestrichelt; Tiefpunkt-Warnung; Monatstabelle |
 | Auswertung | Zeitraum (auch künftig mit geplanten Buchungen), Konten, Ausgaben/Einnahmen; **Tags mit und/oder/nicht und Klammern kombinieren**; Vergleich mit der Vorperiode; Torte nach Tag/Empfänger/Konto/Wochentag/Monat; gestapelter Verlauf; **Sankey-Geldfluss** Einnahmen → Kategorien → Empfänger (+ gespart / aus Rücklagen); Einnahmen-vs.-Ausgaben-Balken mit Saldo; Kalender-Heatmap; Top-Empfänger; Antippen filtert die Buchungsliste; Auswertungen speichern (werden synchronisiert); CSV-Export |
+| Gehaltsmonat | Zeitraum vom Gehaltseingang bis zum nächsten Gehaltseingang (benannt nach dem Monat mit den meisten Tagen, z. B. Gehalt am 25. Juli → **August**); gebucht vs. noch offen, Kategorien, Budgets, Sankey (alles / nur gebucht / nur geplant), Kontenfilter; Fortschritt „Tag X von Y“ und Rest pro Tag; erkennt Gehalt über einen wählbaren Tag (Standard `#gehalt`) und geplante Gehaltseingänge |
 | Budgets | z. B. *Taschengeld 200 € / Monat* für `#taschengeld`; Rest, frei verfügbar, pro Tag; Übertrag; Monatsbeginn frei wählbar; optional in der Prognose eingeplant |
 | Sparziele | Zielbetrag + optional Datum auf einem Konto; „erreicht am“ aus der Prognose, nötige Monatsrate |
 | Kredite | Annuität aus Restschuld, Zins, Rate (oder Laufzeit → Rate); Enddatum, Zinsen gesamt/offen, Tilgungsplan, Sondertilgungen; Raten erscheinen in der Prognose |
@@ -162,6 +163,29 @@ zählt sie bei jedem ihrer Tags; die Anteile ergeben dann mehr als 100 %. Das
 Sankey-Diagramm und die Balken „Einnahmen & Ausgaben“ zeigen ohne Tag-Filter den gesamten
 Geldfluss. Mit Tag-Filter zeigt das Sankey nur die Auswahl.
 
+## Gehaltsmonat
+
+Der **Gehaltsmonat** beginnt mit dem Gehaltseingang und endet am Tag vor dem nächsten
+Gehaltseingang. Er ist nach dem Monat benannt, in dem die meisten Tage liegen: Gehalt am
+25. Juli (nächster Eingang am 25. August) ergibt den Gehaltsmonat **August**
+(25.07.–24.08.). Das trifft auch am Monatsanfang: Gehalt am 1. August → August.
+
+- **Gehalt erkennen:** Einnahmen mit dem Tag `#gehalt` (im Kopf der Ansicht änderbar).
+  Wiederkehrende Gehaltseingänge zählen auch, damit künftige Gehaltsmonate schon vor dem
+  Geldeingang sichtbar sind. Ist der nächste Eingang unbekannt, wird das Ende aus dem
+  üblichen Abstand geschätzt und als „Ende geschätzt“ markiert.
+- **Mehrere Eingänge pro Monat:** Überweisungen von zwei Gebern, Boni oder Weihnachtsgeld
+  starten keinen neuen Zeitraum. Der größte Eingang eines Monats setzt den Startpunkt.
+- **Gebucht und geplant:** Die Kacheln und Balken zeigen, was bereits gebucht ist und was
+  bis zum Ende noch ansteht. Überfällige geplante Buchungen im Gehaltsmonat zählen als
+  offen und sind als „überfällig“ markiert. Die Liste und der Sankey lassen sich auf
+  **alles**, **nur gebucht** oder **nur geplant** umschalten.
+- **Konten:** Die Auswahl filtert Einnahmen, Ausgaben, Sankey und Budgetausgaben. Der
+  Zeitraum selbst kommt immer aus den Gehaltseingängen (auch auf einem nicht gewählten
+  Konto).
+- **Budgets** zeigen, wie viel im Gehaltsmonat ausgegeben wurde. Ihr eigener Zeitraum kann
+  abweichen; Reserven aus der Prognose sind dort nicht eingerechnet.
+
 ## Sync einrichten
 
 1. Gerät 1: Einstellungen → **Neuen Tresor anlegen**. Die Tresor-ID notieren und eine
@@ -193,7 +217,7 @@ Geldfluss. Mit Tag-Filter zeigt das Sankey nur die Auswahl.
 ## Lokal testen
 
 ```powershell
-npm test            # 41 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt (Node + PHP), Tag-Ausdrücke, Auswertung, Version
+npm test            # 50 Tests: Rechenlogik, Import, Verschlüsselung, Sync-Endpunkt (Node + PHP), Tag-Ausdrücke, Auswertung, Version
 npm run build       # dasselbe wie npm test – reiner Build ohne Nebenwirkungen (für CI)
 npm run release     # Build + Version erhöhen (Patch) und als v0.3.9 committen
 npm run bump        # nur Version erhöhen und committen; --minor / --major / --no-commit / --dry-run
@@ -222,7 +246,7 @@ site/                   ← das ist die Website (wird gedroppt / deployt)
   js/crypto.js          PBKDF2 + AES-GCM
   js/sync.js            Abruf / Zusammenführen / bedingter Upload
   js/tagexpr.js         Tag-Ausdrücke (und / oder / nicht / Klammern / *)
-  js/analysis.js        Zeiträume, Gruppierung, Verlauf, Sankey-Modell
+  js/analysis.js        Zeiträume, Gehaltsmonate, Gruppierung, Verlauf, Sankey-Modell
   js/viz.js             SVG: Torte, Balken, Heatmap, Sankey, Tooltip
   js/*.js (ctx, forms, views-*, app, chart, demo)  Oberfläche
 netlify/functions/sync/ sync.mjs (Netlify-Einstieg) + handler.mjs (Logik, testbar)

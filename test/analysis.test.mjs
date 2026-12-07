@@ -4,6 +4,7 @@ import { parseTagExpr, compileTagFilter, formatTagExpr } from '../site/js/tagexp
 import { emptyState, upsert } from '../site/js/model.js';
 import {
   presetRange, previousRange, buckets, collect, aggregate, topN, stackSeries, sankeyModel, totals,
+  salaryReceipts, salaryCycleStarts, salaryMonths,
 } from '../site/js/analysis.js';
 
 const m = (expr, tags) => compileTagFilter(expr).test(tags);
@@ -114,4 +115,80 @@ test('sankey model balances: income = expenses + saved, deficit when overspent',
   const pay = sankeyModel({ incomeGroups: [], expenseGroups: [{ key: 'x', label: 'X', sum: 30, items: [
     { amount: -10, payee: 'P1', tags: [], date: '2026-01-01' }, { amount: -20, payee: 'P2', tags: [], date: '2026-01-02' }] }], hubLabel: 'Auswahl', withPayees: true });
   assert.deepEqual(pay.nodes.filter((n) => n.kind === 'payee').map((n) => [n.label, n.value]), [['P2', 20], ['P1', 10]]);
+});
+
+test('collect can include overdue planned items and flags them', () => {
+  const s = emptyState();
+  const g = upsert(s, 'accounts', { name: 'Giro', opening: 0 });
+  upsert(s, 'transactions', { date: '2026-11-05', amount: -1000, tags: [], accountId: g.id, kind: 'tx' });
+  upsert(s, 'schedules', { name: 'Miete', amount: -5000, tags: [], accountId: g.id, kind: 'tx', start: '2026-11-01', freq: 'month', interval: 1 });
+  const base = { from: '2026-11-01', to: '2026-11-30', includePlanned: true, today: '2026-11-20' };
+  assert.equal(collect(s, base).filter((i) => i.planned).length, 0);
+  const planned = collect(s, { ...base, includeOverdue: true }).filter((i) => i.planned);
+  assert.equal(planned.length, 1);
+  assert.deepEqual([planned[0].date, planned[0].overdue], ['2026-11-01', true]);
+});
+
+test('salary cycles: one start per month, anchored at the largest receipt', () => {
+  assert.deepEqual(salaryCycleStarts([
+    { date: '2026-07-03', amount: 50000 },
+    { date: '2026-07-25', amount: 300000 },
+    { date: '2026-07-30', amount: 280000 },
+    { date: '2026-08-25', amount: 300000 },
+  ]), ['2026-07-25', '2026-08-25']);
+});
+
+test('old planned salary occurrences do not invent a cycle start', () => {
+  assert.deepEqual(salaryCycleStarts([
+    { date: '2025-11-25', amount: 150000, planned: true },
+    { date: '2026-10-25', amount: 310000, planned: false },
+    { date: '2026-11-25', amount: 310000, planned: false },
+    { date: '2026-12-25', amount: 310000, planned: true },
+  ]), ['2026-10-25', '2026-11-25', '2026-12-25']);
+});
+
+test('salary months run from receipt to the day before the next and are named by the majority month', () => {
+  const starts = salaryCycleStarts([
+    { date: '2026-07-25', amount: 300000 },
+    { date: '2026-08-25', amount: 300000 },
+    { date: '2026-09-25', amount: 300000 },
+  ]);
+  const months = salaryMonths(starts, { today: '2026-08-10' });
+  const cur = months.find((m) => m.current);
+  assert.deepEqual([cur.start, cur.end, cur.month], ['2026-07-25', '2026-08-24', '2026-08']);
+  assert.equal(cur.estimated, false);
+  const sep = months.find((m) => m.start === '2026-08-25');
+  assert.equal(sep.month, '2026-09');
+  assert.equal(sep.end, '2026-09-24');
+  const aug = salaryMonths(['2026-08-01', '2026-09-01'], { today: '2026-08-15' }).find((m) => m.current);
+  assert.equal(aug.month, '2026-08');
+  assert.deepEqual([aug.start, aug.end], ['2026-08-01', '2026-08-31']);
+});
+
+test('monthly estimates keep the day of month across short months', () => {
+  const months = salaryMonths(['2026-01-31', '2026-02-28', '2026-03-31'], { today: '2026-04-05' });
+  const last = months.find((m) => m.start === '2026-03-31');
+  assert.equal(last.end, '2026-04-29');
+  assert.ok(months.some((m) => m.start === '2026-05-31'));
+});
+
+test('salary month ends are estimated when the next receipt is unknown', () => {
+  const months = salaryMonths(['2026-05-25', '2026-06-25', '2026-07-25'], { today: '2026-08-10' });
+  const jul = months.find((m) => m.start === '2026-07-25');
+  assert.equal(jul.end, '2026-08-24');
+  assert.equal(jul.estimated, true);
+  assert.equal(months.find((m) => m.current).start, '2026-07-25');
+  assert.ok(months.some((m) => m.start === '2026-10-25'));
+});
+
+test('salaryReceipts uses the chosen tag and includes planned salary', () => {
+  const s = emptyState();
+  const g = upsert(s, 'accounts', { name: 'Giro', opening: 0 });
+  upsert(s, 'transactions', { date: '2026-07-25', amount: 300000, tags: ['gehalt'], accountId: g.id, kind: 'tx' });
+  upsert(s, 'transactions', { date: '2026-07-10', amount: 2500, tags: ['gehalt'], accountId: g.id, kind: 'tx' });
+  upsert(s, 'transactions', { date: '2026-07-28', amount: 50000, tags: ['bonus'], accountId: g.id, kind: 'tx' });
+  upsert(s, 'schedules', { name: 'Gehalt', amount: 300000, tags: ['gehalt'], accountId: g.id, kind: 'tx', start: '2026-08-25', freq: 'month', interval: 1, paused: false });
+  const rec = salaryReceipts(s, { tags: ['gehalt'], from: '2026-07-01', to: '2026-08-31' });
+  assert.deepEqual(rec.map((x) => [x.date, x.amount]), [['2026-07-10', 2500], ['2026-07-25', 300000], ['2026-08-25', 300000]]);
+  assert.deepEqual(salaryCycleStarts(rec), ['2026-07-25', '2026-08-25']);
 });
