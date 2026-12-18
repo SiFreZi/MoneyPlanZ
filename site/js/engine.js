@@ -395,10 +395,9 @@ export function findPlanMatch(state, row, used, realized = realizedKeys(state)) 
 // ---------- tags ----------
 
 export function allTags(state) {
-  const counts = new Map();
-  const add = (tags, w) => { for (const t of tags || []) counts.set(t, (counts.get(t) || 0) + w); };
-  for (const t of live(state, 'transactions')) add(t.tags, 1);
-  for (const s of live(state, 'schedules')) add(s.tags, 3);
-  for (const b of live(state, 'budgets')) add(b.tags, 5);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  const tags = new Set();
+  for (const coll of ['transactions', 'schedules', 'budgets']) {
+    for (const item of live(state, coll)) for (const tag of item.tags || []) tags.add(tag);
+  }
+  return [...tags].sort((a, b) => a.localeCompare(b, 'de'));
 }

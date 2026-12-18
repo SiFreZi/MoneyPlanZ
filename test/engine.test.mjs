@@ -4,7 +4,7 @@ import { addMonths, parseMoney, activeTagToken, rankTags } from '../site/js/util
 import { emptyState, upsert, remove, merge, fingerprint } from '../site/js/model.js';
 import {
   scheduleDates, amortize, annuityPayment, loanRemainingAt, planned, forecast, budgetStatus, budgetPeriod,
-  goalStatus, balancesAt, ledgerBalances, valueAt,
+  goalStatus, balancesAt, ledgerBalances, valueAt, allTags,
 } from '../site/js/engine.js';
 
 test('addMonths clamps to month end and keeps the anchor day', () => {
@@ -32,6 +32,19 @@ test('tag suggestions rank contiguous matches before position, then earlier matc
   assert.deepEqual(rankTags(tags, '').map((m) => m.tag), tags);
   assert.deepEqual(rankTags(tags, 'missing').map((m) => m.tag), tags);
   assert.equal(rankTags(['bac'], 'abc')[0].indices.length, 0);
+});
+
+test('tag choices are alphabetical regardless of frequency, including German umlauts', () => {
+  const s = emptyState();
+  upsert(s, 'transactions', { tags: ['zoo', 'zoo', 'öl', 'äpfel', 'auto'] });
+  upsert(s, 'schedules', { tags: ['zoo', 'apfel', 'urlaub'] });
+  upsert(s, 'budgets', { tags: ['zoo', 'auto'] });
+  const deleted = upsert(s, 'transactions', { tags: ['entfernt'] });
+  remove(s, 'transactions', deleted.id);
+  assert.deepEqual(allTags(s), ['apfel', 'äpfel', 'auto', 'öl', 'urlaub', 'zoo']);
+  const ranked = rankTags(allTags(s), 'au');
+  assert.equal(ranked[0].tag, 'auto');
+  assert.deepEqual(rankTags(allTags(s), '').map((m) => m.tag), allTags(s));
 });
 
 test('tag suggestions use the best alignment and return exactly the letters to highlight', () => {

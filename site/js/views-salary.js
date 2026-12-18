@@ -7,10 +7,11 @@ import { matchesBudget, planned } from './engine.js';
 import {
   collect, aggregate, topN, sankeyModel, groupKeys, salaryReceipts, salaryCycleStarts, salaryMonths,
 } from './analysis.js';
-import { COLORS, REST_COLOR, SAVED_COLOR, sankey } from './viz.js';
+import { COLORS, REST_COLOR, sankey } from './viz.js';
 import { txItem } from './views-main.js';
 
 const FLOWS = { all: 'Alles', booked: 'Nur gebucht', planned: 'Nur geplant' };
+const LIST_FLOWS = { all: 'Alle', booked: 'Gebucht', planned: 'Noch offen' };
 const plainAcc = (id) => app.state.accounts[id]?.name || '–';
 const pct = (v, total) => (total ? (Math.round((v / total) * 1000) / 10).toLocaleString('de-DE') : '0') + ' %';
 
@@ -30,11 +31,13 @@ function persist() {
 }
 
 function incomeTags() {
-  const counts = new Map();
-  const add = (tags, w) => { for (const x of tags || []) counts.set(x, (counts.get(x) || 0) + w); };
-  for (const t of live(app.state, 'transactions')) if (t.kind !== 'transfer' && t.amount > 0) add(t.tags, 1);
-  for (const s of live(app.state, 'schedules')) if (s.kind !== 'transfer' && s.amount > 0) add(s.tags, 3);
-  return [...counts.entries()].sort((a, b) => b[1] - a[1]).map(([x]) => x);
+  const tags = new Set();
+  for (const coll of ['transactions', 'schedules']) {
+    for (const item of live(app.state, coll)) {
+      if (item.kind !== 'transfer' && item.amount > 0) for (const tag of item.tags || []) tags.add(tag);
+    }
+  }
+  return [...tags].sort((a, b) => a.localeCompare(b, 'de'));
 }
 
 function periodsFor(t) {
@@ -122,7 +125,7 @@ function innerWidth() {
 }
 
 function tagChips(c, list) {
-  return list.map((x) => `<button class="chip${c.tags.includes(x) ? ' on' : ''}" data-act="salTag" data-tag="${esc(x)}">#${esc(x)}</button>`).join('');
+  return [...list].sort((a, b) => a.localeCompare(b, 'de')).map((x) => `<button class="chip${c.tags.includes(x) ? ' on' : ''}" data-act="salTag" data-tag="${esc(x)}">#${esc(x)}</button>`).join('');
 }
 function accChips(c) {
   return accounts(true).map((x) => `<button class="chip${c.accounts.includes(x.id) ? ' on' : ''}" data-act="salAcc" data-id="${x.id}"><i class="dot" style="background:${accColor(x.id)}"></i>${esc(x.name)}</button>`).join('');
@@ -240,24 +243,12 @@ app.views.salary = {
     const budgetTotal = sum(budgets, (r) => r.total);
     const budgetLimit = sum(budgets, (r) => r.b.amount || 0);
 
-    const upcoming = plannedItems.slice().sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount));
-    const upOut = -sum(upcoming.filter((i) => i.amount < 0), (i) => i.amount);
-    const upIn = sum(upcoming.filter((i) => i.amount > 0), (i) => i.amount);
-    const showUpcoming = running || future;
-    const upShown = app.ui.salUpAll ? upcoming : upcoming.slice(0, 12);
-
-    const focusList = focusItems(flowItems, c.focus);
+    const listFlow = app.ui.salListFlow || 'all';
+    const listItems = listFlow === 'booked' ? bookedItems : listFlow === 'planned'
+      ? plannedItems.slice().sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount) : allItems;
+    const focusList = focusItems(listItems, c.focus);
     const list = focusList.slice(0, app.ui.salAll ? 2000 : 60);
     const focusName = c.focus ? focusLabel(c.focus, [...outGroups, ...allOutGroups, ...incGroups]) : '';
-
-    const statLine = (label, booked, plannedAmt, total, cls) => {
-      const bp = total ? Math.max(0, Math.min(100, (booked / total) * 100)) : 0;
-      const pp = total ? Math.max(0, Math.min(100 - bp, (plannedAmt / total) * 100)) : 0;
-      return `<div class="sal-line"><span>${label}</span>
-        <div class="bar ${cls}"><i style="width:${bp}%"></i>${plannedAmt ? `<i class="pl" style="width:${pp}%"></i>` : ''}</div>
-        <span class="r">${fmtMoney(total)}</span></div>
-        <div class="sal-sub muted small">davon gebucht ${fmtMoney(booked)}${plannedAmt ? ` · noch offen ${fmtMoney(plannedAmt)}` : ''}</div>`;
-    };
 
     const flowText = c.flow === 'booked' ? 'Nur bereits gebuchte Buchungen.'
       : c.flow === 'planned' ? 'Nur geplante und noch offene Buchungen.'
@@ -268,10 +259,9 @@ app.views.salary = {
     <section class="card sal-filter">
       <div class="sal-nav">
         <button class="btn small" data-act="salMove" data-d="-1"${idx === 0 ? ' disabled' : ''} aria-label="Voriger Gehaltsmonat">‹</button>
-        <div class="sal-title"><b>${esc(fmtMonth(period.month + '-01'))}</b>
+        <div class="sal-title"><select data-change="salPick" aria-label="Gehaltsmonat wählen">${periods.map((p, i) => `<option value="${p.key}"${i === idx ? ' selected' : ''}>${esc(fmtMonth(p.month + '-01'))}${p.estimated ? ' ≈' : ''}</option>`).join('')}</select>
           <span class="muted small">${fmtDate(period.start)} – ${fmtDate(period.end)}</span></div>
         <button class="btn small" data-act="salMove" data-d="1"${idx === periods.length - 1 ? ' disabled' : ''} aria-label="Nächster Gehaltsmonat">›</button>
-        <span class="spacer"></span>
         <button class="btn small ghost" data-act="salToday">Aktuell</button>
       </div>
       <div class="sal-days"><i style="width:${elapsedPct}%"></i></div>
@@ -283,23 +273,13 @@ app.views.salary = {
       </div>
       <div class="chips"><span class="muted small">Gehalt:</span>${tagChips(c, tagList)}</div>
       <div class="chips"><span class="muted small">Konten:</span>${accChips(c)}${c.accounts.length ? '<button class="chip" data-act="salAccAll">alle Konten</button>' : '<span class="muted small">alle</span>'}</div>
-      <select class="sal-pick" data-change="salPick" aria-label="Gehaltsmonat wählen">${periods.map((p, i) => `<option value="${p.key}"${i === idx ? ' selected' : ''}>${esc(fmtMonth(p.month + '-01'))} · ${fmtDateShort(p.start)}–${fmtDateShort(p.end)}${p.estimated ? ' ≈' : ''}</option>`).join('')}</select>
     </section>
 
     <section class="kpis">
       <div class="kpi"><span>Einnahmen</span>${money(incTotal, 'xl')}<small>gebucht ${fmtMoney(income.booked)} · geplant ${fmtMoney(income.planned)}</small></div>
       <div class="kpi"><span>Ausgaben</span>${money(-outTotal, 'xl')}<small>gebucht ${fmtMoney(expense.booked)} · geplant ${fmtMoney(expense.planned)}</small></div>
       <div class="kpi"><span>Übrig</span>${money(saldo, 'xl')}<small>${saldo < 0 ? 'mehr ausgegeben als eingenommen' : `Sparquote ${pct(saldo, incTotal)}`}</small></div>
-      ${perDay != null
-        ? `<div class="kpi"><span>Pro Tag übrig</span>${money(perDay, 'xl')}<small>bis zum Ende · noch ${daysLeft} Tage</small></div>`
-        : `<div class="kpi"><span>Sparquote${future ? ' (Plan)' : ''}</span><b class="xl ${saldo >= 0 ? 'ok' : 'bad'}">${pct(saldo, incTotal)}</b><small>${fmtMoney(saldo)} übrig</small></div>`}
-    </section>
-
-    <section class="card">
-      <div class="card-head"><h3>Stand im Gehaltsmonat</h3><span class="muted small">${running ? 'heute' : future ? 'Plan' : 'abgeschlossen'}</span></div>
-      ${statLine('Ausgaben', expense.booked, expense.planned, outTotal, 'bad')}
-      ${statLine('Einnahmen', income.booked, income.planned, incTotal, 'ok')}
-      <p class="muted small">Gefüllt = gebucht, gestreift = noch offen.${running ? ` Bis ${fmtDate(period.end)} sind es noch ${daysLeft} Tage.` : ''}</p>
+      ${perDay != null ? `<div class="kpi"><span>Pro Tag übrig</span>${money(perDay, 'xl')}<small>bis ${fmtDate(period.end)}</small></div>` : ''}
     </section>
 
     <section class="card">
@@ -309,12 +289,7 @@ app.views.salary = {
       <div class="seg small">${Object.entries(FLOWS).map(([k, l]) => `<button class="${c.flow === k ? 'on' : ''}" data-act="salFlow" data-k="${k}">${l}</button>`).join('')}</div>
       <p class="muted small">${flowText} Breite = Betrag${c.payees ? ', rechts die Empfänger' : ''}. Antippen filtert die Liste.</p>
       ${sankey(model, { width: Math.max(innerWidth(), c.payees ? 560 : 340), colorOf: (k) => catColor.get(k) || COLORS[0], focus: c.focus, act: 'salFocus' })}
-      ${flowSaldo > 0 ? `<div class="sal-split">
-        <span class="muted small">Übrig ${fmtMoney(flowSaldo)}:</span>
-        ${savings.groups.map((g) => `<span class="chip"><i class="dot" style="background:${SAVED_COLOR}"></i>gespart · ${esc(g.label)} ${fmtMoney(g.sum)}</span>`).join('')}
-        ${savings.left > 0 ? `<span class="chip"><i class="dot" style="background:${REST_COLOR}"></i>unverplant ${fmtMoney(savings.left)}</span>` : ''}
-      </div>
-      <p class="muted small">„gespart“ = Umbuchungen auf Spar- und Depotkonten im Zeitraum, „unverplant“ = der Rest, der einfach auf dem Konto bleibt.</p>` : ''}
+      ${flowSaldo > 0 ? '<p class="muted small">„gespart“ = Umbuchungen auf Spar- und Depotkonten im Zeitraum, „unverplant“ = der Rest, der einfach auf dem Konto bleibt.</p>' : ''}
     </section>
 
     <section class="card">
@@ -342,17 +317,12 @@ app.views.salary = {
       <p class="muted small">Ein Budget gilt für seinen eigenen Zeitraum. Hier steht, wie viel davon in diesem Gehaltsmonat ausgegeben ist – Reserven aus der Prognose sind nicht eingerechnet.</p>
     </section>
 
-    ${showUpcoming ? `<section class="card">
-      <div class="card-head"><h3>Noch offen</h3><span class="muted small">${upcoming.length ? `${upcoming.length} Posten${upOut ? ` · ${fmtMoney(upOut)} Ausgaben` : ''}${upIn ? ` · ${fmtMoney(upIn)} Einnahmen` : ''}` : 'nichts offen'}</span></div>
-      ${upShown.length ? `<ul class="list">${upShown.map(planItem).join('')}</ul>` : '<p class="muted">Für diesen Gehaltsmonat ist nichts mehr offen.</p>'}
-      ${upcoming.length > upShown.length ? `<button class="btn" data-act="salUpAll">Alle ${upcoming.length} anzeigen</button>` : ''}
-    </section>` : ''}
-
     <section class="card" id="sal-list">
-      <div class="card-head"><h3>${c.focus ? `Buchungen: ${esc(focusName)}` : `Buchungen · ${FLOWS[c.flow]}`}</h3>
+      <div class="card-head"><h3>${c.focus ? `Buchungen: ${esc(focusName)}` : 'Buchungen'}</h3>
         <span class="muted small">${focusList.length}</span><span class="spacer"></span>
         ${c.focus ? '<button class="btn small" data-act="salFocus" data-key="">Filter aufheben</button>' : ''}</div>
-      <ul class="list">${list.map((i) => (i.planned ? planItem(i) : txItem(i))).join('') || '<li class="muted">Keine Buchungen.</li>'}</ul>
+      <div class="seg small" aria-label="Buchungsstatus">${Object.entries(LIST_FLOWS).map(([k, l]) => `<button class="${listFlow === k ? 'on' : ''}" data-act="salListFlow" data-k="${k}">${l}</button>`).join('')}</div>
+      <ul class="list">${list.map((i) => (i.planned ? planItem(i) : txItem(i))).join('') || '<li class="muted">Keine Buchungen für diesen Filter.</li>'}</ul>
       ${focusList.length > list.length ? `<button class="btn" data-act="salAll">Alle ${focusList.length} anzeigen</button>` : ''}
     </section>`;
   },
@@ -372,7 +342,6 @@ acts.salMove = (d) => {
   c.period = periods[next].key;
   c.focus = null;
   app.ui.salAll = false;
-  app.ui.salUpAll = false;
   rerender();
 };
 acts.salToday = () => {
@@ -380,7 +349,6 @@ acts.salToday = () => {
   c.period = null;
   c.focus = null;
   app.ui.salAll = false;
-  app.ui.salUpAll = false;
   rerender();
 };
 acts.salPick = (d, el) => {
@@ -388,7 +356,6 @@ acts.salPick = (d, el) => {
   c.period = el.value || null;
   c.focus = null;
   app.ui.salAll = false;
-  app.ui.salUpAll = false;
   rerender();
 };
 acts.salTag = (d) => {
@@ -397,7 +364,6 @@ acts.salTag = (d) => {
   c.period = null;
   c.focus = null;
   app.ui.salAll = false;
-  app.ui.salUpAll = false;
   rerender();
 };
 acts.salAcc = (d) => {
@@ -429,7 +395,11 @@ acts.salFocus = (d) => {
   if (c.focus) document.getElementById('sal-list')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
 };
 acts.salAll = () => { app.ui.salAll = true; render(); };
-acts.salUpAll = () => { app.ui.salUpAll = true; render(); };
+acts.salListFlow = (d) => {
+  app.ui.salListFlow = d.k;
+  app.ui.salAll = false;
+  render();
+};
 
 acts.salCsv = () => {
   const t = today();

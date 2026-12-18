@@ -2,12 +2,86 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseTagExpr, compileTagFilter, formatTagExpr } from '../site/js/tagexpr.js';
 import { emptyState, upsert } from '../site/js/model.js';
+import { todayISO, addDays, addMonths, weekday } from '../site/js/util.js';
 import {
   presetRange, previousRange, buckets, collect, aggregate, topN, stackSeries, sankeyModel, totals,
   salaryReceipts, salaryCycleStarts, salaryMonths,
 } from '../site/js/analysis.js';
 
 const m = (expr, tags) => compileTagFilter(expr).test(tags);
+
+test('simplified views retain status and grouping filters without duplicate booking lists', async (t) => {
+  const globals = ['window', 'document'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, descriptor] of globals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  globalThis.window = { matchMedia: () => ({ matches: false }), addEventListener() {} };
+  globalThis.document = { getElementById: () => null, addEventListener() {} };
+  const { app, tagPicker } = await import('../site/js/ctx.js');
+  await import('../site/js/views-salary.js');
+  await import('../site/js/views-analysis.js');
+
+  const date = todayISO(), start = addDays(date, -10);
+  app.state = emptyState();
+  app.ui = {};
+  app.prefs = {};
+  const account = upsert(app.state, 'accounts', { name: 'Giro', opening: 0 });
+  upsert(app.state, 'transactions', { date: start, amount: 300000, accountId: account.id, tags: ['gehalt'], payee: 'Salary' });
+  const expense = upsert(app.state, 'transactions', { date, amount: -1200, accountId: account.id, tags: ['essen'], payee: 'Booked meal' });
+  const other = upsert(app.state, 'transactions', { date: addDays(date, -1), amount: -500, accountId: account.id, tags: ['fahrt'], payee: 'Bus' });
+  upsert(app.state, 'schedules', { start: addMonths(start, 1), freq: 'month', amount: 300000, accountId: account.id, tags: ['gehalt'], name: 'Salary' });
+  const plan = upsert(app.state, 'schedules', { start: addDays(date, 1), freq: 'once', amount: -2300, accountId: account.id, tags: ['essen'], name: 'Planned meal' });
+  const later = upsert(app.state, 'schedules', { start: addDays(date, 2), freq: 'once', amount: -900, accountId: account.id, tags: ['fahrt'], name: 'Planned trip' });
+  upsert(app.state, 'budgets', { name: 'Food', amount: 10000, tags: ['essen'], period: 'month' });
+
+  const picker = tagPicker('tags', [], ['zebra', 'äpfel']);
+  assert.deepEqual([...picker.matchAll(/data-tag="([^"]+)"/g)].map((m) => m[1]), ['äpfel', 'essen', 'fahrt', 'gehalt', 'zebra']);
+
+  const planKey = `data-key="s:${plan.id}@${plan.start}"`;
+  const laterKey = `data-key="s:${later.id}@${later.start}"`;
+  let html = app.views.salary.render();
+  assert.equal(html.split(planKey).length - 1, 1);
+  assert.equal(html.split(laterKey).length - 1, 1);
+  assert.doesNotMatch(html, /<h3>Noch offen<|Stand im Gehaltsmonat/);
+  const kpis = html.match(/<section class="kpis">([\s\S]*?)<\/section>/)[1];
+  assert.match(kpis, /gebucht 17,00.*geplant 32,00/s);
+
+  app.prefs.sal.flow = 'planned';
+  html = app.views.salary.render();
+  assert.ok(html.includes(`data-id="${expense.id}"`), 'chart status must not hide booked list entries');
+
+  app.ui.salListFlow = 'planned';
+  html = app.views.salary.render();
+  assert.ok(!html.includes(`data-id="${expense.id}"`));
+  assert.ok(html.indexOf(planKey) < html.indexOf(laterKey), 'open bookings stay in upcoming order');
+  app.prefs.sal.focus = 'tag|essen';
+  html = app.views.salary.render();
+  assert.ok(html.includes(planKey));
+  assert.ok(!html.includes(laterKey));
+
+  app.ui.salListFlow = 'booked';
+  const list = app.views.salary.render().split('id="sal-list"')[1];
+  assert.ok(list.includes(`data-id="${expense.id}"`));
+  assert.ok(!list.includes(`data-id="${other.id}"`));
+  assert.ok(!list.includes(planKey));
+
+  app.views.analysis.render();
+  for (const [dim, focus, expected, hidden] of [
+    ['payee', 'payee|booked meal', expense.id, other.id],
+    ['weekday', `weekday|${weekday(date)}`, expense.id, other.id],
+  ]) {
+    Object.assign(app.ui.an, { dim, focus });
+    html = app.views.analysis.render();
+    assert.match(html, new RegExp(`<option value="${dim}" selected>`));
+    assert.doesNotMatch(html, /<h3>(Top-Empfänger|Wochentage)<\/h3>/);
+    const list = html.split('id="an-list"')[1];
+    assert.ok(list.includes(`data-id="${expected}"`));
+    assert.ok(!list.includes(`data-id="${hidden}"`));
+  }
+});
 
 test('tag expressions: und / oder / nicht with German and symbolic operators', () => {
   assert.equal(m('kino und taschengeld', ['kino', 'taschengeld']), true);

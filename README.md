@@ -20,7 +20,7 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Suche | Eine Suche über alles – Buchungen, Serien, Budgets, Sparziele, Kredite, Konten, Import-Regeln; Filter für Tags, Konto, Art, Zeitraum und Betrag (Taste `/` am PC) |
 | Planung | Wiederkehrend alle *n* Tage/Wochen/Monate/Jahre, Enddatum, einzelne Termine auslassen, pausieren; Monatskalender |
 | Prognose | Kontostand je Konto und gesamt für 3 M bis 10 J; gebucht durchgezogen, geplant gestrichelt; Tiefpunkt-Warnung; Monatstabelle |
-| Auswertung | Zeitraum (auch künftig mit geplanten Buchungen), Konten, Ausgaben/Einnahmen; **Tags mit und/oder/nicht und Klammern kombinieren**; Vergleich mit der Vorperiode; Torte nach Tag/Empfänger/Konto/Wochentag/Monat; gestapelter Verlauf; **Sankey-Geldfluss** Einnahmen → Kategorien → Empfänger (+ gespart / aus Rücklagen); Einnahmen-vs.-Ausgaben-Balken mit Saldo; Kalender-Heatmap; Top-Empfänger; Antippen filtert die Buchungsliste; Auswertungen speichern (werden synchronisiert); CSV-Export |
+| Auswertung | Zeitraum (auch künftig mit geplanten Buchungen), Konten, Ausgaben/Einnahmen; **Tags mit und/oder/nicht und Klammern kombinieren**; Vergleich mit der Vorperiode; Torte nach Tag/Empfänger/Konto/Wochentag/Monat statt separater Empfänger- und Wochentagsdiagramme; gestapelter Verlauf; **Sankey-Geldfluss** Einnahmen → Kategorien → Empfänger (+ gespart / aus Rücklagen); Einnahmen-vs.-Ausgaben-Balken mit Saldo; Kalender-Heatmap; Antippen filtert die Buchungsliste; Auswertungen speichern (werden synchronisiert); CSV-Export |
 | Gehaltsmonat | Zeitraum vom Gehaltseingang bis zum nächsten Gehaltseingang (benannt nach dem Monat mit den meisten Tagen, z. B. Gehalt am 25. Juli → **August**); gebucht vs. noch offen, Kategorien, Budgets, Sankey (alles / nur gebucht / nur geplant) mit Aufteilung von „Gespart“ auf Spar-/Depotkonten und „unverplant“, Kontenfilter; Fortschritt „Tag X von Y“ und Rest pro Tag; erkennt Gehalt über einen wählbaren Tag (Standard `#gehalt`) und geplante Gehaltseingänge |
 | Budgets | z. B. *Taschengeld 200 € / Monat* für `#taschengeld`; Rest, frei verfügbar, pro Tag; Übertrag; Monatsbeginn frei wählbar; optional in der Prognose eingeplant |
 | Sparziele | Zielbetrag + optional Datum auf einem Konto; „erreicht am“ aus der Prognose, nötige Monatsrate |
@@ -28,6 +28,11 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Import | CSV (Spalten automatisch erkannt, Zuordnung je Bank gemerkt, UTF-8 oder Windows-1252), CAMT.052/053/054, MT940; auf Android Kontoauszüge direkt aus der Banking-App an MoneyPlanZ teilen (Share Target) |
 | Import-Abgleich | Duplikate werden übersprungen; auf dem Handy erfasste Buchungen werden verknüpft statt doppelt angelegt; geplante Buchungen (±6 Tage, ±10 %) werden als erledigt markiert; Gegenseite einer Umbuchung wird erkannt; Regeln setzen Tags |
 | Sync | Server-Sync über Netlify Function + Netlify Blobs **oder** über Apache + PHP beim eigenen Hoster **oder** verschlüsselte Sync-Datei (Teilen/Einlesen) |
+
+Tag-Auswahllisten sind standardmäßig alphabetisch sortiert (deutsche Sortierung).
+Beim Tippen im Tag-Feld stehen passende Treffer weiterhin nach Trefferqualität vorne.
+Die Reihenfolge bereits gespeicherter Tags bleibt unverändert: Der erste Tag bestimmt
+in Auswertungen die Kategorie.
 
 ## Hosting
 
@@ -180,14 +185,16 @@ Gehaltseingang. Er ist nach dem Monat benannt, in dem die meisten Tage liegen: G
   auswählbar.
 - **Mehrere Eingänge pro Monat:** Überweisungen von zwei Gebern, Boni oder Weihnachtsgeld
   starten keinen neuen Zeitraum. Der größte Eingang eines Monats setzt den Startpunkt.
-- **Gebucht und geplant:** Die Kacheln und Balken zeigen, was bereits gebucht ist und was
+- **Gebucht und geplant:** Die Kacheln zeigen, was bereits gebucht ist und was
   bis zum Ende noch ansteht. Überfällige geplante Buchungen im Gehaltsmonat zählen als
-  offen und sind als „überfällig“ markiert. Die Liste und der Sankey lassen sich auf
-  **alles**, **nur gebucht** oder **nur geplant** umschalten.
+  offen und sind als „überfällig“ markiert. Es gibt eine gemeinsame Buchungsliste mit
+  **Alle**, **Gebucht** und **Noch offen**; offene Posten stehen dabei mit dem nächsten
+  Termin zuerst. Der Statusfilter der Liste ist unabhängig von der Auswahl im Sankey.
+  Ein Klick auf eine Kategorie grenzt die Liste weiterhin ein.
 - **Wohin das Gesparte ging:** Im Sankey ist „Gespart“ aufgeteilt in die Spar- und
   Depotkonten, auf die im Zeitraum umgebucht wurde (netto, also abzüglich Rückbuchungen),
-  und in **„unverplant“** – der Teil, der einfach auf dem Konto bleibt. Unter dem Diagramm
-  stehen dieselben Beträge noch einmal. Umbuchungen zwischen Girokonten oder auf Bargeld
+  und in **„unverplant“** – der Teil, der einfach auf dem Konto bleibt. Die Beträge stehen
+  direkt im Diagramm. Umbuchungen zwischen Girokonten oder auf Bargeld
   zählen nicht als Sparen.
 - **Konten:** Die Auswahl filtert Einnahmen, Ausgaben, Sankey und Budgetausgaben. Der
   Zeitraum selbst kommt immer aus den Gehaltseingängen (auch auf einem nicht gewählten

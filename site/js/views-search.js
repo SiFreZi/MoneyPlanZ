@@ -24,7 +24,7 @@ const amountText = (c) => (c == null ? '' : join([Math.abs(c) / 100, (Math.abs(c
 function searchTags() {
   const set = new Set(allTags(app.state));
   for (const coll of ['loans', 'rules']) for (const r of live(app.state, coll)) for (const t of r.tags || []) set.add(t);
-  return [...set];
+  return [...set].sort((a, b) => a.localeCompare(b, 'de'));
 }
 
 function collect(f) {

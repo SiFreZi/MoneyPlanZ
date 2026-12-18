@@ -477,7 +477,7 @@ app.views.settings = {
     <section class="card"><h3>🧪 Daten</h3>
       <p class="muted small">${counts.map(([c, n]) => `${c}: ${n}`).join(' · ')}</p>
       <div class="actions wrap"><button class="btn" data-act="loadDemo">Beispieldaten laden</button><button class="btn danger ghost" data-act="wipeLocal">Alle lokalen Daten löschen</button></div>
-      <p class="muted small">Version ${APP_VERSION} · Daten liegen im Browser dieses Geräts (IndexedDB).</p>
+      <p class="muted small">Daten liegen im Browser dieses Geräts (IndexedDB).</p>
     </section>`;
   },
 };

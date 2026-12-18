@@ -162,15 +162,6 @@ export function heatmap(daily, { from, to }, { act = 'anFocus', focus } = {}) {
     <div class="hm-legend muted small">weniger ${[1, 2, 3, 4, 5].map((l) => `<i class="hm l${l}"></i>`).join('')} mehr</div>`;
 }
 
-// ---------- horizontal bars ----------
-
-export function hbars(groups, { act = 'anFocus', max, fmt = fmtMoney, extra } = {}) {
-  const m = max || Math.max(1, ...groups.map((g) => g.sum));
-  return `<ul class="hbars">${groups.map((g) => `<li data-act="${act}" data-key="${esc(g.key)}" ${tip(`${g.label}: ${fmtMoney(g.sum)} · ${g.count}× · Ø ${fmtMoney(Math.round(g.sum / Math.max(1, g.count)))}`)}>
-    <span class="l">${esc(g.label)}</span><span class="b"><i style="width:${Math.max(1, (g.sum / m) * 100)}%;background:${g.color || 'var(--accent)'}"></i></span>
-    <span class="v">${fmt(g.sum)}${extra ? ` <small>${extra(g)}</small>` : ''}</span></li>`).join('')}</ul>`;
-}
-
 // ---------- sankey ----------
 
 export const SAVED_COLOR = '#14b8c4';

@@ -329,14 +329,6 @@ details code, .an-filter code { background: var(--bg2); border: 1px solid var(--
 .hm-legend .l3 { background: color-mix(in srgb, var(--bad) 60%, var(--bg2)); }
 .hm-legend .l4 { background: color-mix(in srgb, var(--bad) 80%, var(--bg2)); }
 .hm-legend .l5 { background: var(--bad); }
-.hbars { list-style: none; margin: 0; padding: 0; font-size: .85rem; }
-.hbars li { display: grid; grid-template-columns: minmax(5rem, 34%) 1fr auto; gap: .6rem; align-items: center; padding: .3rem .2rem; cursor: pointer; border-radius: 6px; }
-.hbars li:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
-.hbars .l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hbars .b { height: 10px; background: var(--bg2); border-radius: 99px; overflow: hidden; }
-.hbars .b i { display: block; height: 100%; border-radius: 99px; }
-.hbars .v { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.hbars small { color: var(--muted); }
 .saved-chip { padding: 0; overflow: hidden; }
 .saved-chip button { border: 0; background: none; color: inherit; font: inherit; padding: .25rem .6rem; cursor: pointer; }
 .saved-chip .x { padding-left: .2rem; opacity: .6; }
@@ -344,15 +336,8 @@ details code, .an-filter code { background: var(--bg2); border: 1px solid var(--
 
 /* salary month */
 .sal-nav { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
-.sal-title { display: flex; flex-direction: column; min-width: 10rem; }
-.sal-title b { font-size: 1.05rem; }
+.sal-title { display: flex; flex-direction: column; gap: .25rem; min-width: 0; flex: 1; }
+.sal-title select { font-weight: 600; }
 .sal-days { height: 6px; border-radius: 99px; background: var(--bg2); overflow: hidden; margin: .6rem 0 .3rem; }
 .sal-days i { display: block; height: 100%; background: var(--accent); }
 .sal-status { display: flex; flex-wrap: wrap; gap: .2rem 1rem; font-size: .85rem; margin-bottom: .2rem; }
-.sal-line { display: grid; grid-template-columns: 5.5rem 1fr 5rem; gap: .6rem; align-items: center; font-size: .85rem; margin-top: .6rem; }
-.sal-line .bar { margin: 0; }
-.sal-sub { margin: -.1rem 0 .35rem; }
-.sal-pick { width: 100%; max-width: 26rem; margin-top: .4rem; }
-
-.sal-split { display: flex; flex-wrap: wrap; gap: .35rem .4rem; align-items: center; margin-top: .5rem; }
-.sal-split .chip { cursor: default; }

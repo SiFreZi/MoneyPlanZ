@@ -10,7 +10,7 @@ import {
   PRESETS, DIMS, presetRange, previousRange, autoGranularity, buckets, collect, aggregate, topN, stackSeries,
   incomeExpense, dailyTotals, totals, sankeyModel, groupKeys,
 } from './analysis.js';
-import { COLORS, REST_COLOR, donut, legend, stackedBars, incomeExpenseBars, heatmap, hbars, sankey } from './viz.js';
+import { COLORS, REST_COLOR, donut, legend, stackedBars, incomeExpenseBars, heatmap, sankey } from './viz.js';
 
 const GRANS = { auto: 'automatisch', day: 'Tage', week: 'Wochen', month: 'Monate' };
 const CONNECTORS = [['und', 'und'], ['oder', 'oder'], ['und nicht', 'und nicht']];
@@ -101,8 +101,6 @@ app.views.analysis = {
     const hmFrom = addDays(range.to, -364);
     const hmRange = { from: range.from < hmFrom ? hmFrom : range.from, to: range.to };
     const daily = dailyTotals(items.filter((i) => i.date >= hmRange.from), a.kind);
-    const payees = colorize(prefixed(aggregate(items, 'payee', a.kind, plainAcc), 'payee').slice(0, 10), 'payee').map((g) => ({ ...g, color: 'var(--accent)' }));
-    const wd = prefixed(aggregate(items, 'weekday', a.kind, plainAcc), 'weekday');
 
     const prevGroups = new Map(prefixed(aggregate(prevItems, a.dim, a.kind, plainAcc), a.dim).map((g) => [g.key, g]));
     const movers = [...new Set([...groups.map((g) => g.key), ...prevGroups.keys()])].map((k) => {
@@ -112,7 +110,7 @@ app.views.analysis = {
 
     const restSets = { [a.dim]: donutGroups.find((g) => g.rest)?.items || [], tag: catGroups.find((g) => g.rest)?.items || [] };
     const focusList = a.focus ? focusItems(items, a.focus, restSets) : null;
-    const focusLabel = a.focus ? labelOfFocus(a.focus, [...donutGroups, ...catGroups, ...payees, ...wd]) : '';
+    const focusLabel = a.focus ? labelOfFocus(a.focus, [...donutGroups, ...catGroups]) : '';
     const list = (focusList || items).slice(0, app.ui.anAll ? 2000 : 60);
     const tags = allTags(app.state);
     const inExpr = tagsOf(filt.ast);
@@ -156,7 +154,7 @@ app.views.analysis = {
 
     <div class="cols">
       <section class="card"><div class="card-head"><h3>${kindName} nach</h3>
-        <select class="inline-select" data-change="anSet" data-field="dim">${options(DIMS, a.dim)}</select></div>
+        <select class="inline-select" data-change="anSet" data-field="dim" aria-label="Auswertung gruppieren nach">${options(DIMS, a.dim)}</select></div>
         <div class="donut-row">${donut(donutGroups, { total: tot.total, center: kindName, size: Math.min(240, W - 20), focus: a.focus })}
         ${legend(donutGroups, tot.total, { focus: a.focus })}</div>
         ${a.dim === 'tagall' ? '<p class="muted small">Buchungen mit mehreren Tags zählen bei jedem Tag – die Summe der Anteile kann über 100 % liegen.</p>' : ''}
@@ -179,10 +177,6 @@ app.views.analysis = {
 
     <div class="cols">
       <section class="card"><h3>Kalender</h3>${heatmap(daily, hmRange, { focus: a.focus })}</section>
-      <section class="card"><h3>Wochentage</h3>${hbars(wd, { extra: (g) => `${g.count}×` })}</section>
-    </div>
-    <div class="cols">
-      <section class="card"><h3>Top-Empfänger</h3>${payees.length ? hbars(payees, { extra: (g) => `${g.count}×` }) : '<p class="muted">–</p>'}</section>
       <section class="card"><h3>Veränderung zur Vorperiode</h3>${movers.length ? `<ul class="list">${movers.map((m) => `<li class="item" data-act="anFocus" data-key="${esc(m.key)}">
         <div class="main"><div class="title">${esc(m.label)}</div><div class="sub">${fmtMoney(m.prev)} → ${fmtMoney(m.cur)}</div></div>
         <div class="amt"><span class="delta ${(m.d > 0) !== (a.kind === 'in') ? 'bad' : 'ok'}">${m.d > 0 ? '▲' : '▼'} ${fmtMoney(Math.abs(m.d))}</span></div></li>`).join('')}</ul>` : '<p class="muted">Keine Veränderung.</p>'}</section>

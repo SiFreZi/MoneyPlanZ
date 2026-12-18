@@ -106,7 +106,7 @@ function pickerChips(known, selected, query = '') {
 }
 
 export function tagPicker(name, selected = [], extra = []) {
-  const known = [...new Set([...extra, ...allTags(app.state)])];
+  const known = [...new Set([...extra, ...allTags(app.state)])].sort((a, b) => a.localeCompare(b, 'de'));
   const sel = new Set(selected);
   return `<input name="${name}" value="${esc(selected.join(', '))}" placeholder="z. B. lebensmittel, urlaub" autocomplete="off" data-tags>
     <div class="chips" data-chips-for="${name}" data-known-tags="${esc(JSON.stringify(known))}">${pickerChips(known, sel)}</div>`;
