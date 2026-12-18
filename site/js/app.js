@@ -57,7 +57,7 @@ document.addEventListener('submit', (ev) => {
 });
 
 document.addEventListener('input', (ev) => {
-  const f = ev.target.closest('form[data-live]');
+  const f = ev.target.closest('form');
   if (f && lives[f.dataset.live]) lives[f.dataset.live](f);
   else if (f && ev.target.matches('[data-tags]')) syncChips(f);
   if (ev.target.matches('input[type=color]')) {

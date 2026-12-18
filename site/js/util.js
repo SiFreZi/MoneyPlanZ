@@ -122,6 +122,44 @@ export function parseTags(s) {
   return [...new Set(String(s || '').split(/[,;\s]+/).map(normTag).filter(Boolean))];
 }
 
+export function activeTagToken(value, caret = value.length) {
+  let start = caret, end = caret;
+  while (start > 0 && !/[,;\s]/.test(value[start - 1])) start--;
+  while (end < value.length && !/[,;\s]/.test(value[end])) end++;
+  return { start, end, query: normTag(value.slice(start, caret)) };
+}
+
+export function rankTags(tags, query) {
+  query = normTag(query);
+  const compare = (a, b) => b.adjacent - a.adjacent ||
+    a.indices.reduce((order, pos, i) => order || pos - b.indices[i], 0);
+  return tags.map((tag) => {
+    const text = tag.toLowerCase();
+    let matches = [];
+    for (let q = 0; q < query.length; q++) {
+      const next = [];
+      for (let i = 0; i < text.length; i++) {
+        if (text[i] !== query[q]) continue;
+        if (!q) next.push({ adjacent: 0, indices: [i] });
+        else {
+          let best;
+          for (const prev of matches) {
+            const last = prev.indices.at(-1);
+            if (last >= i) continue;
+            const candidate = { adjacent: prev.adjacent + (last + 1 === i ? 1 : 0), indices: [...prev.indices, i] };
+            if (!best || compare(candidate, best) < 0) best = candidate;
+          }
+          if (best) next.push(best);
+        }
+      }
+      matches = next;
+    }
+    // Keep the best alignment per ending position, not a greedy first-letter match.
+    const best = matches.sort(compare)[0];
+    return { tag, indices: best?.indices || [], adjacent: best?.adjacent || 0 };
+  }).sort((a, b) => Number(!!b.indices.length) - Number(!!a.indices.length) || compare(a, b));
+}
+
 // cyrb53: fast, stable, non-cryptographic string hash used for import de-duplication.
 export function hash53(str) {
   let h1 = 0xdeadbeef, h2 = 0x41c6ce57;

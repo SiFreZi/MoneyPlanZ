@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMonths, parseMoney } from '../site/js/util.js';
+import { addMonths, parseMoney, activeTagToken, rankTags } from '../site/js/util.js';
 import { emptyState, upsert, remove, merge, fingerprint } from '../site/js/model.js';
 import {
   scheduleDates, amortize, annuityPayment, loanRemainingAt, planned, forecast, budgetStatus, budgetPeriod,
@@ -24,6 +24,29 @@ test('parseMoney understands German and English notation', () => {
   assert.equal(parseMoney('1.000'), 100000);
   assert.equal(parseMoney('12.5'), 1250);
   assert.ok(Number.isNaN(parseMoney('abc')));
+});
+
+test('tag suggestions rank contiguous matches before position, then earlier matches first', () => {
+  const tags = ['axb', 'xxab', 'ab', 'azb', 'other'];
+  assert.deepEqual(rankTags(tags, '#AB').map((m) => m.tag), ['ab', 'xxab', 'axb', 'azb', 'other']);
+  assert.deepEqual(rankTags(tags, '').map((m) => m.tag), tags);
+  assert.deepEqual(rankTags(tags, 'missing').map((m) => m.tag), tags);
+  assert.equal(rankTags(['bac'], 'abc')[0].indices.length, 0);
+});
+
+test('tag suggestions use the best alignment and return exactly the letters to highlight', () => {
+  assert.deepEqual(rankTags(['axab'], 'ab')[0].indices, [2, 3]);
+  assert.deepEqual(rankTags(['axbc', 'axbxc', 'xxabc'], 'abc').map((m) => m.tag), ['xxabc', 'axbc', 'axbxc']);
+  assert.deepEqual(rankTags(['aabb'], 'aab')[0].indices, [0, 1, 2]);
+  const tags = [...Array.from({ length: 30 }, (_, i) => `tag-${i}`), 'urlaub'];
+  assert.equal(rankTags(tags, 'url')[0].tag, 'urlaub');
+});
+
+test('tag completion isolates the token at the caret without including preceding tags', () => {
+  assert.deepEqual(activeTagToken('simone, kol'), { start: 8, end: 11, query: 'kol' });
+  assert.deepEqual(activeTagToken('simone, '), { start: 8, end: 8, query: '' });
+  assert.deepEqual(activeTagToken('simone; #URL'), { start: 8, end: 12, query: 'url' });
+  assert.deepEqual(activeTagToken('simone, kollegen, auto', 11), { start: 8, end: 16, query: 'kol' });
 });
 
 test('monthly schedule on the 31st does not drift after February', () => {

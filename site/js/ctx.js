@@ -1,5 +1,5 @@
 import { emptyState, live, upsert, remove, ACCOUNT_TYPES } from './model.js';
-import { esc, todayISO, fmtMoney } from './util.js';
+import { esc, todayISO, fmtMoney, parseTags, activeTagToken, rankTags } from './util.js';
 import { allTags } from './engine.js';
 import { mountChart, PALETTE } from './chart.js';
 import * as kv from './store.js';
@@ -97,18 +97,32 @@ export function money(cents, cls = '') {
 
 export const tagChips = (tags) => (tags || []).map((t) => `<span class="tag">#${esc(t)}</span>`).join('');
 
+function pickerChips(known, selected, query = '') {
+  return rankTags(known, query).slice(0, 24).map(({ tag, indices }) => {
+    const hits = new Set(indices);
+    const label = tag.split('').map((c, i) => hits.has(i) ? `<mark>${esc(c)}</mark>` : esc(c)).join('');
+    return `<button type="button" class="chip${selected.has(tag) ? ' on' : ''}" data-act="toggleTag" data-tag="${esc(tag)}"><span>#${label}</span></button>`;
+  }).join('');
+}
+
 export function tagPicker(name, selected = [], extra = []) {
-  const known = [...new Set([...extra, ...allTags(app.state)])].slice(0, 24);
+  const known = [...new Set([...extra, ...allTags(app.state)])];
   const sel = new Set(selected);
   return `<input name="${name}" value="${esc(selected.join(', '))}" placeholder="z. B. lebensmittel, urlaub" autocomplete="off" data-tags>
-    <div class="chips" data-chips-for="${name}">${known.map((t) => `<button type="button" class="chip${sel.has(t) ? ' on' : ''}" data-act="toggleTag" data-tag="${esc(t)}">#${esc(t)}</button>`).join('')}</div>`;
+    <div class="chips" data-chips-for="${name}" data-known-tags="${esc(JSON.stringify(known))}">${pickerChips(known, sel)}</div>`;
 }
 
 export function syncChips(form) {
   for (const box of form.querySelectorAll('[data-chips-for]')) {
     const input = form.elements[box.dataset.chipsFor];
-    const cur = new Set(input.value.split(/[,;\s]+/).map((x) => x.trim().toLowerCase().replace(/^#/, '')).filter(Boolean));
-    for (const c of box.querySelectorAll('.chip')) c.classList.toggle('on', cur.has(c.dataset.tag));
+    const cur = new Set(parseTags(input.value));
+    const query = document.activeElement === input ? activeTagToken(input.value, input.selectionStart ?? input.value.length).query
+      : input.value === box.dataset.value ? box.dataset.query || '' : '';
+    // Blurring the input fires change before a suggestion's click; keep that button alive.
+    if (box.dataset.value === input.value && box.dataset.query === query) continue;
+    box.innerHTML = pickerChips(JSON.parse(box.dataset.knownTags), cur, query);
+    box.dataset.value = input.value;
+    box.dataset.query = query;
   }
 }
 
@@ -116,9 +130,13 @@ acts.toggleTag = (d, el) => {
   const form = el.closest('form');
   const box = el.closest('[data-chips-for]');
   const input = form.elements[box.dataset.chipsFor];
-  const cur = input.value.split(/[,;\s]+/).map((x) => x.trim()).filter(Boolean);
+  let cur = parseTags(input.value);
   const i = cur.indexOf(d.tag);
   if (i > -1) cur.splice(i, 1); else cur.push(d.tag);
+  if (i < 0 && box.dataset.query) {
+    const { start, end } = activeTagToken(input.value, input.selectionStart ?? input.value.length);
+    cur = parseTags(input.value.slice(0, start) + d.tag + input.value.slice(end));
+  }
   input.value = cur.join(', ');
   syncChips(form);
   input.dispatchEvent(new Event('input', { bubbles: true }));
