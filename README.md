@@ -188,8 +188,9 @@ Gehaltseingang. Er ist nach dem Monat benannt, in dem die meisten Tage liegen: G
 - **Gebucht und geplant:** Die Kacheln zeigen, was bereits gebucht ist und was
   bis zum Ende noch ansteht. Überfällige geplante Buchungen im Gehaltsmonat zählen als
   offen und sind als „überfällig“ markiert. Es gibt eine gemeinsame Buchungsliste mit
-  **Alle**, **Gebucht** und **Noch offen**; offene Posten stehen dabei mit dem nächsten
-  Termin zuerst. Der Statusfilter der Liste ist unabhängig von der Auswahl im Sankey.
+  **Alle**, **Gebucht** und **Noch offen**; die Liste läuft chronologisch (älteste
+  Buchung zuerst, künftig offene Posten zuletzt). Der Statusfilter der Liste ist unabhängig
+  von der Auswahl im Sankey.
   Ein Klick auf eine Kategorie grenzt die Liste weiterhin ein.
 - **Wohin das Gesparte ging:** Im Sankey ist „Gespart“ aufgeteilt in die Spar- und
   Depotkonten, auf die im Zeitraum umgebucht wurde (netto, also abzüglich Rückbuchungen),

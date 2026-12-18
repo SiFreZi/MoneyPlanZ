@@ -244,8 +244,8 @@ app.views.salary = {
     const budgetLimit = sum(budgets, (r) => r.b.amount || 0);
 
     const listFlow = app.ui.salListFlow || 'all';
-    const listItems = listFlow === 'booked' ? bookedItems : listFlow === 'planned'
-      ? plannedItems.slice().sort((a, b) => a.date.localeCompare(b.date) || a.amount - b.amount) : allItems;
+    const listItems = (listFlow === 'booked' ? bookedItems : listFlow === 'planned' ? plannedItems : allItems)
+      .slice().sort((a, b) => a.date.localeCompare(b.date));
     const focusList = focusItems(listItems, c.focus);
     const list = focusList.slice(0, app.ui.salAll ? 2000 : 60);
     const focusName = c.focus ? focusLabel(c.focus, [...outGroups, ...allOutGroups, ...incGroups]) : '';

@@ -46,6 +46,8 @@ test('simplified views retain status and grouping filters without duplicate book
   assert.equal(html.split(planKey).length - 1, 1);
   assert.equal(html.split(laterKey).length - 1, 1);
   assert.doesNotMatch(html, /<h3>Noch offen<|Stand im Gehaltsmonat/);
+  assert.ok(html.indexOf(`data-id="${other.id}"`) < html.indexOf(`data-id="${expense.id}"`));
+  assert.ok(html.indexOf(`data-id="${expense.id}"`) < html.indexOf(planKey), 'list runs chronologically');
   const kpis = html.match(/<section class="kpis">([\s\S]*?)<\/section>/)[1];
   assert.match(kpis, /gebucht 17,00.*geplant 32,00/s);
 
@@ -63,10 +65,13 @@ test('simplified views retain status and grouping filters without duplicate book
   assert.ok(!html.includes(laterKey));
 
   app.ui.salListFlow = 'booked';
+  app.prefs.sal.focus = null;
   const list = app.views.salary.render().split('id="sal-list"')[1];
   assert.ok(list.includes(`data-id="${expense.id}"`));
-  assert.ok(!list.includes(`data-id="${other.id}"`));
+  assert.ok(list.includes(`data-id="${other.id}"`));
   assert.ok(!list.includes(planKey));
+  assert.ok(list.indexOf('Salary') < list.indexOf('Bus'));
+  assert.ok(list.indexOf('Bus') < list.indexOf('Booked meal'), 'booked list runs chronologically');
 
   app.views.analysis.render();
   for (const [dim, focus, expected, hidden] of [
