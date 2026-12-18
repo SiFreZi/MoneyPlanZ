@@ -105,6 +105,7 @@ h4 { font-size: .85rem; margin: .8rem 0 .3rem; color: var(--muted); text-transfo
 .item .date { width: 3.2rem; font-size: .8rem; color: var(--muted); font-variant-numeric: tabular-nums; }
 .item .date.ico { width: 1.7rem; font-size: 1.15rem; text-align: center; }
 .item .amt { text-align: right; font-weight: 600; }
+.item .amt .bal { font-size: .78rem; font-weight: 500; margin-top: .1rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .item.planned .title { font-weight: 500; }
 .item.planned { opacity: .85; }
 .item.planned .amt .money { opacity: .8; font-style: italic; }
@@ -114,7 +115,8 @@ h4 { font-size: .85rem; margin: .8rem 0 .3rem; color: var(--muted); text-transfo
 .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; display: inline-block; }
 .tag { display: inline-block; font-size: .72rem; padding: 0 .4rem; border-radius: 6px; background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent); margin-left: .15rem; }
 .badge { display: inline-block; font-size: .65rem; padding: .05rem .35rem; border-radius: 5px; background: var(--bg2); color: var(--muted); border: 1px solid var(--line); font-weight: 500; vertical-align: middle; }
-.day h4 { margin-top: 1rem; }
+.day h4 { margin-top: 1rem; display: flex; align-items: baseline; gap: .5rem; flex-wrap: wrap; }
+.day h4 .day-bal { margin-left: auto; text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .day .list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 0 .7rem; }
 
 /* controls */

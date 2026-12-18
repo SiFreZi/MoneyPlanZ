@@ -4,7 +4,7 @@ import {
 import { live } from './model.js';
 import { esc, fmtDate, fmtDateShort, fmtMonth, fmtWeekday, fmtMoney, addDays, addMonths, sum, weekday } from './util.js';
 import {
-  balancesAt, forecast, planned, budgetStatus, history, totalOf, amortize, loanRemainingAt, allTags, valueAt,
+  balancesAt, ledgerBalances, forecast, planned, budgetStatus, history, totalOf, amortize, loanRemainingAt, allTags, valueAt,
 } from './engine.js';
 import { openTx } from './forms.js';
 
@@ -28,7 +28,7 @@ export const planBadge = (planKey) => {
   return ' <span class="badge">geplant</span>';
 };
 
-export function txItem(t, { showDate = true, accountId } = {}) {
+export function txItem(t, { showDate = true, accountId, balanceAfter } = {}) {
   let amt = t.amount, where = accName(t.accountId), title = t.payee || t.note || (t.kind === 'transfer' ? 'Umbuchung' : 'Buchung');
   if (t.kind === 'transfer') {
     amt = accountId === t.toAccountId ? Math.abs(t.amount) : -Math.abs(t.amount);
@@ -38,7 +38,7 @@ export function txItem(t, { showDate = true, accountId } = {}) {
     ${showDate ? `<div class="date">${fmtDateShort(t.date)}</div>` : ''}
     <div class="main"><div class="title">${esc(title)}${planBadge(t.planKey)}${t.importHashes?.length ? ' <span class="badge">importiert</span>' : ''}</div>
       <div class="sub">${where} ${tagChips(t.tags)}${t.payee && t.note ? ` · <span class="muted">${esc(t.note.slice(0, 80))}</span>` : ''}</div></div>
-    <div class="amt">${money(amt)}</div></li>`;
+    <div class="amt">${money(amt)}${balanceAfter != null ? `<div class="bal" title="Kontostand nach der Buchung">${money(balanceAfter)}</div>` : ''}</div></li>`;
 }
 
 export function budgetBar(st) {
@@ -140,6 +140,10 @@ app.views.tx = {
     const spend = sum(list.filter((t) => t.kind !== 'transfer' && t.amount < 0), (t) => t.amount);
     const groups = new Map();
     for (const t of list.slice(0, 1500)) { if (!groups.has(t.date)) groups.set(t.date, []); groups.get(t.date).push(t); }
+    // Balances come from the whole ledger, so filters only change which bookings are listed.
+    const led = ledgerBalances(app.state, f.account || null);
+    const balNow = balancesAt(app.state, today());
+    const todayBal = f.account ? (balNow[f.account] ?? 0) : totalOf(app.state, balNow);
     return `
     <div class="toolbar">
       <input type="search" placeholder="Suchen …" value="${esc(f.q)}" data-filter="q">
@@ -149,9 +153,12 @@ app.views.tx = {
       <select data-filter="type">${[['', 'alle Arten'], ['out', 'Ausgaben'], ['in', 'Einnahmen'], ['transfer', 'Umbuchungen']].map(([v, l]) => `<option value="${v}"${v === f.type ? ' selected' : ''}>${l}</option>`).join('')}</select>
       <button class="btn" data-act="go" data-view="import">Import</button>
     </div>
+    <section class="kpis">
+      <div class="kpi"><span>Kontostand heute${f.account ? ` · ${accName(f.account)}` : ' · alle Konten'}</span>${money(todayBal, 'xl')}</div>
+    </section>
     <div class="sumline"><span>Einnahmen ${money(income)}</span><span>Ausgaben ${money(spend)}</span><span>Saldo ${money(income + spend)}</span><span class="muted">${list.length} Buchungen</span></div>
-    ${list.length ? [...groups].map(([d, items]) => `<section class="day"><h4>${fmtWeekday(d)}, ${fmtDate(d)}${d > today() ? ' <span class="badge">Zukunft</span>' : ''}</h4>
-      <ul class="list">${items.map((t) => txItem(t, { showDate: false, accountId: f.account })).join('')}</ul></section>`).join('')
+    ${list.length ? [...groups].map(([d, items]) => `<section class="day"><h4><span>${fmtWeekday(d)}, ${fmtDate(d)}${d > today() ? ' <span class="badge">Zukunft</span>' : ''}</span><span class="day-bal" title="Kontostand am Ende dieses Tages">Kontostand ${money(led.dayEnd.get(d) ?? todayBal)}</span></h4>
+      <ul class="list">${items.map((t) => txItem(t, { showDate: false, accountId: f.account, balanceAfter: led.after.get(t.id) })).join('')}</ul></section>`).join('')
       : '<div class="card muted">Keine Buchungen für diesen Filter.</div>'}`;
   },
 };

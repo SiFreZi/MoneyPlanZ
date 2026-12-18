@@ -4,7 +4,7 @@ import { addMonths, parseMoney } from '../site/js/util.js';
 import { emptyState, upsert, remove, merge, fingerprint } from '../site/js/model.js';
 import {
   scheduleDates, amortize, annuityPayment, loanRemainingAt, planned, forecast, budgetStatus, budgetPeriod,
-  goalStatus, balancesAt, valueAt,
+  goalStatus, balancesAt, ledgerBalances, valueAt,
 } from '../site/js/engine.js';
 
 test('addMonths clamps to month end and keeps the anchor day', () => {
@@ -157,6 +157,31 @@ test('loan payments show up as planned expenses until booked', () => {
   upsert(s, 'transactions', { date: '2026-02-01', amount: -25000, accountId: a.id, kind: 'tx', planKey: `l:${l.id}@2026-02-01` });
   assert.equal(planned(s, '2026-01-01', '2026-12-31').length, 3);
   assert.equal(balancesAt(s, '2026-12-31')[a.id], -25000);
+});
+
+test('ledger balances: running balance per booking and per day across the whole ledger', () => {
+  const s = emptyState();
+  const giro = upsert(s, 'accounts', { name: 'Giro', opening: 100000 });
+  const spar = upsert(s, 'accounts', { name: 'Spar', opening: 5000 });
+  const extra = upsert(s, 'accounts', { name: 'Extern', opening: 7000, excludeFromTotal: true });
+  upsert(s, 'transactions', { date: '2026-01-02', amount: -2000, accountId: giro.id, kind: 'tx' });
+  upsert(s, 'transactions', { date: '2026-01-02', amount: 3000, accountId: giro.id, kind: 'tx' });
+  upsert(s, 'transactions', { date: '2026-01-05', amount: 20000, accountId: giro.id, toAccountId: spar.id, kind: 'transfer' });
+  upsert(s, 'transactions', { date: '2026-01-06', amount: -500, accountId: extra.id, kind: 'tx' });
+  const all = ledgerBalances(s);
+  // Total starts from both openings, ignores the excluded account and transfers cancel out.
+  assert.equal(all.dayEnd.get('2026-01-02'), 106000);
+  assert.equal(all.dayEnd.get('2026-01-05'), 106000);
+  assert.equal(all.dayEnd.get('2026-01-06'), 106000);
+  assert.equal(all.after.get(Object.values(s.transactions).find((t) => t.date === '2026-01-02' && t.amount === -2000).id), 103000);
+  assert.equal(all.after.get(Object.values(s.transactions).find((t) => t.date === '2026-01-02' && t.amount === 3000).id), 106000);
+  const giroOnly = ledgerBalances(s, giro.id);
+  assert.equal(giroOnly.dayEnd.get('2026-01-05'), 81000);
+  assert.equal(giroOnly.after.get(Object.values(s.transactions).find((t) => t.kind === 'transfer').id), 81000);
+  const sparOnly = ledgerBalances(s, spar.id);
+  assert.equal(sparOnly.after.get(Object.values(s.transactions).find((t) => t.kind === 'transfer').id), 25000);
+  // Bookings on the excluded account do not move the total, but the day is still reported.
+  assert.equal(ledgerBalances(s, extra.id).after.get(Object.values(s.transactions).find((t) => t.date === '2026-01-06').id), 6500);
 });
 
 test('merge is last-writer-wins per record, keeps tombstones and is order independent', async () => {

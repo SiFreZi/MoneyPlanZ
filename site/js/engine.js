@@ -156,6 +156,33 @@ export function balancesAt(state, date) {
   return bal;
 }
 
+// Running balances over the whole ledger (unfiltered), for one account or the total of all
+// accounts that count toward it. `after` maps a transaction id to the balance right after that
+// booking, `dayEnd` maps a date to the balance at the end of that day.
+export function ledgerBalances(state, accountId = null) {
+  const accs = live(state, 'accounts');
+  const included = new Set();
+  let bal = 0;
+  for (const a of accs) {
+    if (accountId ? a.id === accountId : !a.excludeFromTotal) {
+      included.add(a.id);
+      bal += a.opening || 0;
+    }
+  }
+  const txs = live(state, 'transactions').slice().sort((a, b) =>
+    (a.date < b.date ? -1 : a.date > b.date ? 1 : 0) ||
+    ((a.updatedAt || 0) - (b.updatedAt || 0)) ||
+    (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const after = new Map();
+  const dayEnd = new Map();
+  for (const t of txs) {
+    for (const [acc, d] of effects(t)) if (included.has(acc)) bal += d;
+    after.set(t.id, bal);
+    dayEnd.set(t.date, bal);
+  }
+  return { after, dayEnd };
+}
+
 export function totalOf(state, bal) {
   let s = 0;
   for (const a of live(state, 'accounts')) if (!a.excludeFromTotal && a.id in bal) s += bal[a.id];
