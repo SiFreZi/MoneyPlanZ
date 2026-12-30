@@ -3,7 +3,7 @@ import {
 } from './ctx.js';
 import { live, PERIODS } from './model.js';
 import { esc, fmtMoney, fmtDate, fmtDateShort, fmtMonth, sum, addMonths, diffDays } from './util.js';
-import { matchesBudget, planned } from './engine.js';
+import { matchesBudget, planned, budgetReserves } from './engine.js';
 import {
   collect, aggregate, topN, sankeyModel, groupKeys, salaryReceipts, salaryCycleStarts, salaryMonths,
 } from './analysis.js';
@@ -16,12 +16,14 @@ const plainAcc = (id) => app.state.accounts[id]?.name || '–';
 const pct = (v, total) => (total ? (Math.round((v / total) * 1000) / 10).toLocaleString('de-DE') : '0') + ' %';
 
 function cfg() {
-  if (!app.prefs.sal) app.prefs.sal = { tags: ['gehalt'], accounts: [], payees: true, flow: 'all', period: null, focus: null };
+  if (!app.prefs.sal) app.prefs.sal = { tags: ['gehalt'], accounts: [], payees: true, flow: 'all', period: null, focus: null, budgets: false, transfers: false };
   const c = app.prefs.sal;
   if (!Array.isArray(c.tags)) c.tags = ['gehalt'];
   if (!Array.isArray(c.accounts)) c.accounts = [];
   if (!c.flow || !FLOWS[c.flow]) c.flow = 'all';
   if (c.payees == null) c.payees = true;
+  if (c.budgets == null) c.budgets = false;
+  if (c.transfers == null) c.transfers = false;
   return c;
 }
 function persist() {
@@ -51,11 +53,12 @@ function periodsFor(t) {
 const SAVINGS_TYPES = new Set(['spar', 'depot']);
 
 // Where the unspent salary went: net transfers into savings accounts (spar / depot) from the
-// selected accounts, capped at what is actually left over. The rest stays unplanned.
-function savingsSplit({ from, to, accountIds, today, overdue, includeRealized, includePlanned, limit }) {
+// selected accounts, capped at what is actually left over. The rest stays unplanned. With
+// allTransfers, transfers between other accounts (e.g. Giro -> Giro) count as well.
+function savingsSplit({ from, to, accountIds, today, overdue, includeRealized, includePlanned, limit, allTransfers = false }) {
   if (!(limit > 0)) return { groups: [], left: 0 };
   const savings = new Set(live(app.state, 'accounts').filter((a) => SAVINGS_TYPES.has(a.type)).map((a) => a.id));
-  if (!savings.size) return { groups: [], left: limit };
+  if (!savings.size && !allTransfers) return { groups: [], left: limit };
   const scope = (id) => !accountIds.length || accountIds.includes(id);
   const moves = [];
   if (includeRealized) {
@@ -78,6 +81,16 @@ function savingsSplit({ from, to, accountIds, today, overdue, includeRealized, i
     if (!amt || fromSav === toSav) continue;
     if (toSav && scope(m.accountId)) net.set(m.toAccountId, (net.get(m.toAccountId) || 0) + amt);
     else if (fromSav && scope(m.toAccountId)) net.set(m.accountId, (net.get(m.accountId) || 0) - amt);
+  }
+  if (allTransfers) {
+    for (const m of moves) {
+      const amt = Math.abs(m.amount) || 0;
+      if (!amt || m.accountId === m.toAccountId) continue;
+      if (savings.has(m.accountId) || savings.has(m.toAccountId)) continue;
+      if (!scope(m.accountId) && !scope(m.toAccountId)) continue;
+      net.set(m.toAccountId, (net.get(m.toAccountId) || 0) + amt);
+      net.set(m.accountId, (net.get(m.accountId) || 0) - amt);
+    }
   }
   let left = limit;
   const groups = [];
@@ -215,12 +228,18 @@ app.views.salary = {
     const savings = savingsSplit({
       from: period.start, to: period.end, accountIds: c.accounts, today: t, overdue: openPeriod,
       includeRealized: c.flow !== 'planned', includePlanned: c.flow !== 'booked', limit: flowSaldo,
+      allTransfers: !!c.transfers,
     });
+    const budgetReserve = c.budgets && c.flow !== 'booked'
+      ? -sum(budgetReserves(app.state, { from: period.start, to: period.end, today: t, accountIds: c.accounts }), (e) => e.amount)
+      : 0;
+    const savingGroups = [...savings.groups];
+    if (budgetReserve > 0) savingGroups.push({ key: 'budget|reserve', label: 'Budgetreserve', sum: budgetReserve });
     const model = sankeyModel({
       incomeGroups: incGroups, expenseGroups: outGroups,
       hubLabel: incGroups.length ? 'Einnahmen' : 'Ausgaben',
       withPayees: c.payees, accName: plainAcc,
-      savingGroups: savings.groups, leftoverLabel: 'unverplant',
+      savingGroups, leftoverLabel: 'unverplant',
     });
 
     const allOutGroups = colorize(prefixed(topN(aggregate(allItems, 'tag', 'out', plainAcc), 10), 'tag'));
@@ -287,9 +306,13 @@ app.views.salary = {
         <label class="check small"><input type="checkbox" data-change="salPayees"${c.payees ? ' checked' : ''}> Empfänger</label>
       </div>
       <div class="seg small">${Object.entries(FLOWS).map(([k, l]) => `<button class="${c.flow === k ? 'on' : ''}" data-act="salFlow" data-k="${k}">${l}</button>`).join('')}</div>
+      <div class="chips">
+        <label class="check small"><input type="checkbox" data-change="salBudgets"${c.budgets ? ' checked' : ''}${c.flow === 'booked' ? ' disabled' : ''}> Budgets einrechnen</label>
+        <label class="check small"><input type="checkbox" data-change="salTransfers"${c.transfers ? ' checked' : ''}> Umbuchungen einrechnen</label>
+      </div>
       <p class="muted small">${flowText} Breite = Betrag${c.payees ? ', rechts die Empfänger' : ''}. Antippen filtert die Liste.</p>
       ${sankey(model, { width: Math.max(innerWidth(), c.payees ? 560 : 340), colorOf: (k) => catColor.get(k) || COLORS[0], focus: c.focus, act: 'salFocus' })}
-      ${flowSaldo > 0 ? '<p class="muted small">„gespart“ = Umbuchungen auf Spar- und Depotkonten im Zeitraum, „unverplant“ = der Rest, der einfach auf dem Konto bleibt.</p>' : ''}
+      ${flowSaldo > 0 ? `<p class="muted small">„gespart“ = Umbuchungen auf Spar- und Depotkonten${c.transfers ? ' bzw. auf sonstige Konten' : ''} im Zeitraum, „unverplant“ = der Rest, der einfach auf dem Konto bleibt.${budgetReserve > 0 ? ' Offene Budgetreserven sind wie in der Prognose abgezogen.' : ''}</p>` : ''}
     </section>
 
     <section class="card">
@@ -314,7 +337,7 @@ app.views.salary = {
           <div class="sub">${b.tags?.length ? b.tags.map((x) => `<span class="tag">#${esc(x)}</span>`).join('') : 'alle Ausgaben'} · ${PERIODS[b.period] || PERIODS.month} · gebucht ${fmtMoney(booked)}${plannedAmt ? ` · offen ${fmtMoney(plannedAmt)}` : ''} · ${left >= 0 ? `noch ${fmtMoney(left)}` : `<b class="bad">${fmtMoney(-left)} über</b>`}</div>
         </li>`;
       }).join('')}</ul>` : '<p class="muted">Keine Budgets angelegt.</p>'}
-      <p class="muted small">Ein Budget gilt für seinen eigenen Zeitraum. Hier steht, wie viel davon in diesem Gehaltsmonat ausgegeben ist – Reserven aus der Prognose sind nicht eingerechnet.</p>
+      <p class="muted small">Ein Budget gilt für seinen eigenen Zeitraum. Hier steht, wie viel davon in diesem Gehaltsmonat ausgegeben ist – die Option „Budgets einrechnen“ zieht offene Reserven stattdessen im Geldfluss von „unverplant“ ab.</p>
     </section>
 
     <section class="card" id="sal-list">
@@ -380,6 +403,8 @@ acts.salAccAll = () => {
   rerender();
 };
 acts.salPayees = (d, el) => { cfg().payees = el.checked; rerender(); };
+acts.salBudgets = (d, el) => { cfg().budgets = el.checked; rerender(); };
+acts.salTransfers = (d, el) => { cfg().transfers = el.checked; rerender(); };
 acts.salFlow = (d) => {
   const c = cfg();
   c.flow = d.k;

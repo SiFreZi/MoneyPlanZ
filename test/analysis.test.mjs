@@ -38,7 +38,7 @@ test('simplified views retain status and grouping filters without duplicate book
   upsert(app.state, 'budgets', { name: 'Food', amount: 10000, tags: ['essen'], period: 'month' });
 
   const picker = tagPicker('tags', [], ['zebra', 'äpfel']);
-  assert.deepEqual([...picker.matchAll(/data-tag="([^"]+)"/g)].map((m) => m[1]), ['äpfel', 'essen', 'fahrt', 'gehalt', 'zebra']);
+  assert.deepEqual([...picker.matchAll(/data-tag="([^"]+)"/g)].map((m) => m[1]), ['essen', 'fahrt', 'gehalt', 'äpfel', 'zebra']);
 
   const planKey = `data-key="s:${plan.id}@${plan.start}"`;
   const laterKey = `data-key="s:${later.id}@${later.start}"`;
@@ -86,6 +86,44 @@ test('simplified views retain status and grouping filters without duplicate book
     assert.ok(list.includes(`data-id="${expected}"`));
     assert.ok(!list.includes(`data-id="${hidden}"`));
   }
+});
+
+test('salary month options deduct budget reserves and transfers between non-savings accounts', async (t) => {
+  const globals = ['window', 'document'].map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]);
+  t.after(() => {
+    for (const [key, descriptor] of globals) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete globalThis[key];
+    }
+  });
+  globalThis.window = { matchMedia: () => ({ matches: false }), addEventListener() {} };
+  globalThis.document = { getElementById: () => null, addEventListener() {} };
+  const { app } = await import('../site/js/ctx.js');
+  await import('../site/js/views-salary.js');
+  const date = todayISO();
+  app.state = emptyState();
+  app.ui = {};
+  app.prefs = { sal: { tags: ['gehalt'], accounts: [], payees: false, flow: 'all', period: null, focus: null } };
+  const giro = upsert(app.state, 'accounts', { name: 'Giro', type: 'giro', opening: 0 });
+  const saving = upsert(app.state, 'accounts', { name: 'Tagesgeld', type: 'spar', opening: 0 });
+  const other = upsert(app.state, 'accounts', { name: 'Neben', type: 'giro', opening: 0 });
+  upsert(app.state, 'transactions', { date, amount: 300000, accountId: giro.id, kind: 'tx', tags: ['gehalt'], payee: 'Gehalt' });
+  upsert(app.state, 'transactions', { date, amount: 20000, accountId: giro.id, toAccountId: saving.id, kind: 'transfer' });
+  upsert(app.state, 'transactions', { date, amount: 10000, accountId: giro.id, toAccountId: other.id, kind: 'transfer' });
+  upsert(app.state, 'budgets', { name: 'Essen', amount: 50000, period: 'month', tags: ['essen'], forecast: true, accountId: giro.id, start: date });
+
+  const norm = (s) => s.replace(/\u00a0/g, ' ');
+  let html = norm(app.views.salary.render());
+  assert.ok(html.includes('unverplant <tspan class="nval">2.800 €</tspan>'));
+  assert.ok(!html.includes('Budgetreserve'));
+  app.prefs.sal.budgets = true;
+  html = norm(app.views.salary.render());
+  // salary month spans into the next calendar month, so both budget periods are reserved
+  assert.ok(html.includes('Budgetreserve <tspan class="nval">1.000 €</tspan>'));
+  assert.ok(html.includes('unverplant <tspan class="nval">1.800 €</tspan>'));
+  app.prefs.sal.transfers = true;
+  html = norm(app.views.salary.render());
+  assert.ok(html.includes('unverplant <tspan class="nval">1.700 €</tspan>'));
 });
 
 test('tag expressions: und / oder / nicht with German and symbolic operators', () => {

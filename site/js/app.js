@@ -1,4 +1,4 @@
-import { app, acts, forms, lives, render, go, closeModal, popModal, toast, savePrefs, applyTheme, syncChips, accounts } from './ctx.js';
+import { app, acts, forms, lives, render, go, closeModal, popModal, toast, savePrefs, applyTheme, syncChips, accounts, tagKeydown, resetTagNav } from './ctx.js';
 import { normalizeState, compact } from './model.js';
 import * as kv from './store.js';
 import { openTx } from './forms.js';
@@ -57,6 +57,7 @@ document.addEventListener('submit', (ev) => {
 });
 
 document.addEventListener('input', (ev) => {
+  if (ev.target.matches?.('[data-tags]')) resetTagNav(ev.target);
   const f = ev.target.closest('form');
   if (f && lives[f.dataset.live]) lives[f.dataset.live](f);
   else if (f && ev.target.matches('[data-tags]')) syncChips(f);
@@ -97,6 +98,7 @@ document.addEventListener('change', (ev) => {
 
 document.addEventListener('keydown', (ev) => {
   if (ev.key === 'Escape' && !document.getElementById('modal').hidden) closeModal();
+  if (tagKeydown(ev)) return;
   const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
   if (!typing && document.getElementById('modal').hidden && (ev.key === 'n' || ev.key === '+')) { ev.preventDefault(); openTx(); }
   if (!typing && document.getElementById('modal').hidden && (ev.key === '/' || ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === 'k'))) {

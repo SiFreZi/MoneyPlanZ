@@ -271,7 +271,7 @@ export function budgetStatus(state, b, today, realized = realizedKeys(state)) {
 }
 
 // Projected spending of a budget that is not already covered by planned items.
-function budgetForecastEvents(state, b, today, to, occ, realized) {
+export function budgetForecastEvents(state, b, today, to, occ, realized) {
   if (!b.forecast || !b.accountId || !(b.amount > 0)) return [];
   const out = [];
   const st = budgetStatus(state, b, today, realized);
@@ -288,6 +288,21 @@ function budgetForecastEvents(state, b, today, to, occ, realized) {
         kind: 'tx', amount: -amt, accountId: b.accountId, tags: [] });
     }
     p = budgetPeriod(addDays(p.end, 1), b);
+  }
+  return out;
+}
+
+// Budget reserves that fall into [from, to] the same way the forecast deducts them.
+export function budgetReserves(state, { from, to, today, accountIds = [] } = {}) {
+  if (!from || !to || from > to || to < today) return [];
+  const realized = realizedKeys(state);
+  const occ = planned(state, today, to, realized).filter((o) => o.date >= today);
+  const out = [];
+  for (const b of live(state, 'budgets')) {
+    if (accountIds.length && !accountIds.includes(b.accountId)) continue;
+    for (const e of budgetForecastEvents(state, b, today, to, occ, realized)) {
+      if (e.date >= from && e.date <= to) out.push(e);
+    }
   }
   return out;
 }
@@ -400,4 +415,15 @@ export function allTags(state) {
     for (const item of live(state, coll)) for (const tag of item.tags || []) tags.add(tag);
   }
   return [...tags].sort((a, b) => a.localeCompare(b, 'de'));
+}
+
+export function tagLastUsed(state) {
+  const last = new Map();
+  for (const tx of live(state, 'transactions')) {
+    for (const tag of tx.tags || []) {
+      const date = tx.date || '';
+      if (!last.has(tag) || date > last.get(tag)) last.set(tag, date);
+    }
+  }
+  return last;
 }

@@ -34,13 +34,14 @@ function needAccounts() {
 
 // ---------- transaction ----------
 
-export function openTx({ id, occ, kind, accountId, date } = {}) {
+export function openTx({ id, occ, kind, accountId, date, duplicateOf } = {}) {
   if (needAccounts()) return;
   const t = id ? app.state.transactions[id] : null;
-  const src = t || (occ ? { ...occ, date: occ.origDate || occ.date, planKey: occ.key } : {});
+  const copy = !t && duplicateOf ? app.state.transactions[duplicateOf] : null;
+  const src = t || (copy ? { ...copy, planKey: undefined } : occ ? { ...occ, date: occ.origDate || occ.date, planKey: occ.key } : {});
   const type = src.kind === 'transfer' || kind === 'transfer' ? 'transfer' : (src.amount > 0 || kind === 'income' ? 'income' : 'expense');
   const accId = src.accountId || accountId || app.prefs.lastAccountId || accounts()[0].id;
-  const title = t ? 'Buchung bearbeiten' : occ ? 'Geplante Buchung buchen' : 'Neue Buchung';
+  const title = t ? 'Buchung bearbeiten' : copy ? 'Buchung duplizieren' : occ ? 'Geplante Buchung buchen' : 'Neue Buchung';
   const seriesId = t?.planKey?.startsWith('s:') ? t.planKey.slice(2).split('@')[0] : '';
   const series = seriesId && !app.state.schedules[seriesId]?.deleted ? app.state.schedules[seriesId] : null;
   const canRepeat = !src.planKey || (!!seriesId && !series);
@@ -74,6 +75,7 @@ export function openTx({ id, occ, kind, accountId, date } = {}) {
       <button type="button" class="btn small ghost" data-act="editSchedule" data-id="${series.id}">Serie bearbeiten</button></p>` : ''}
     <div class="actions">
       ${del('delTx', t?.id)}
+      ${t ? `<button type="button" class="btn ghost" data-act="duplicateTx" data-id="${t.id}">Duplizieren</button>` : ''}
       <span class="spacer"></span>
       <button type="button" class="btn" data-act="closeModal">Abbrechen</button>
       ${t ? '' : '<button type="submit" class="btn" name="again" value="1">+ Weitere</button>'}
@@ -158,6 +160,7 @@ forms.tx = (f, submitter) => {
 acts.delTx = (d) => confirmBox('Buchung löschen?', () => { drop('transactions', d.id); toast('Gelöscht'); });
 acts.newTx = (d) => openTx({ kind: d.kind, accountId: d.account });
 acts.editTx = (d) => openTx({ id: d.id });
+acts.duplicateTx = (d) => { if (app.state.transactions[d.id]) openTx({ duplicateOf: d.id }); };
 
 // ---------- planned occurrence ----------
 

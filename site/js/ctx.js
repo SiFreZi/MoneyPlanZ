@@ -1,6 +1,6 @@
 import { emptyState, live, upsert, remove, ACCOUNT_TYPES } from './model.js';
-import { esc, todayISO, fmtMoney, parseTags, activeTagToken, rankTags } from './util.js';
-import { allTags } from './engine.js';
+import { esc, todayISO, fmtMoney, parseTags, activeTagToken, rankTags, insertTagToken, suggestTags } from './util.js';
+import { allTags, tagLastUsed } from './engine.js';
 import { mountChart, PALETTE } from './chart.js';
 import * as kv from './store.js';
 
@@ -106,7 +106,12 @@ function pickerChips(known, selected, query = '') {
 }
 
 export function tagPicker(name, selected = [], extra = []) {
-  const known = [...new Set([...extra, ...allTags(app.state)])].sort((a, b) => a.localeCompare(b, 'de'));
+  const known = [...new Set([...extra, ...allTags(app.state)])];
+  const last = tagLastUsed(app.state);
+  known.sort((a, b) => {
+    const la = last.get(a) || '', lb = last.get(b) || '';
+    return la === lb ? a.localeCompare(b, 'de') : lb.localeCompare(la);
+  });
   const sel = new Set(selected);
   return `<input name="${name}" value="${esc(selected.join(', '))}" placeholder="z. B. lebensmittel, urlaub" autocomplete="off" data-tags>
     <div class="chips" data-chips-for="${name}" data-known-tags="${esc(JSON.stringify(known))}">${pickerChips(known, sel)}</div>`;
@@ -141,6 +146,159 @@ acts.toggleTag = (d, el) => {
   syncChips(form);
   input.dispatchEvent(new Event('input', { bubbles: true }));
 };
+
+const tagKeyState = new WeakMap();
+
+function tagBoxFor(input) {
+  return input.closest('form')?.querySelector(`[data-chips-for="${input.name}"]`) || null;
+}
+
+function tagBoxKnown(input) {
+  try { return JSON.parse(tagBoxFor(input)?.dataset.knownTags || '[]'); } catch { return []; }
+}
+
+function markTagChip(input, tag) {
+  const box = tagBoxFor(input);
+  if (!box) return;
+  for (const chip of box.querySelectorAll('.chip')) {
+    const on = !!tag && chip.dataset.tag === tag;
+    chip.classList.toggle('active', on);
+    if (on) chip.scrollIntoView?.({ block: 'nearest' });
+  }
+}
+
+export function resetTagNav(input) {
+  tagKeyState.delete(input);
+}
+
+function tagChipsFor(input) {
+  const box = tagBoxFor(input);
+  return box ? [...box.querySelectorAll('.chip')] : [];
+}
+
+function chipForTag(input, tag) {
+  return tag ? tagChipsFor(input).find((chip) => chip.dataset.tag === tag) || null : null;
+}
+
+function moveTagHorizontal(input, delta) {
+  const chips = tagChipsFor(input);
+  if (!chips.length) return false;
+  const st = tagKeyState.get(input);
+  const current = chipForTag(input, st?.activeTag);
+  const at = current ? chips.indexOf(current) : -1;
+  const next = at < 0 ? (delta > 0 ? 0 : chips.length - 1)
+    : Math.max(0, Math.min(chips.length - 1, at + delta));
+  const tag = chips[next].dataset.tag;
+  tagKeyState.set(input, { activeTag: tag });
+  markTagChip(input, tag);
+  return true;
+}
+
+function moveTagVertical(input, delta) {
+  const chips = tagChipsFor(input);
+  if (!chips.length) return false;
+  const st = tagKeyState.get(input);
+  const current = chipForTag(input, st?.activeTag);
+  if (!current) {
+    if (delta < 0) return true;
+    const tag = chips[0].dataset.tag;
+    tagKeyState.set(input, { activeTag: tag });
+    markTagChip(input, tag);
+    return true;
+  }
+  const ar = current.getBoundingClientRect();
+  const acx = ar.left + ar.width / 2;
+  const acy = ar.top + ar.height / 2;
+  let best = null;
+  for (const chip of chips) {
+    if (chip === current) continue;
+    const r = chip.getBoundingClientRect();
+    const dy = r.top + r.height / 2 - acy;
+    if (delta > 0 ? dy <= ar.height * 0.5 : dy >= -ar.height * 0.5) continue;
+    const dx = Math.abs(r.left + r.width / 2 - acx);
+    const score = Math.abs(dy) * 10000 + dx;
+    if (!best || score < best.score) best = { chip, score };
+  }
+  if (!best) {
+    if (delta < 0) {
+      tagKeyState.delete(input);
+      markTagChip(input, null);
+    }
+    return true;
+  }
+  const tag = best.chip.dataset.tag;
+  tagKeyState.set(input, { activeTag: tag });
+  markTagChip(input, tag);
+  return true;
+}
+
+function completeTagByTab(input) {
+  if (input.selectionStart !== input.selectionEnd) return false;
+  const caret = input.selectionStart ?? input.value.length;
+  const st = tagKeyState.get(input);
+  let cycle = st?.cycle;
+  if (cycle && cycle.value === input.value && cycle.caret === caret) {
+    cycle = { ...cycle, index: (cycle.index + 1) % cycle.candidates.length };
+  } else {
+    const token = activeTagToken(input.value, caret);
+    if (!token.query) return false;
+    const candidates = suggestTags(tagBoxKnown(input), token.query);
+    if (!candidates.length) return false;
+    cycle = { start: token.start, end: token.end, candidates, index: 0 };
+  }
+  const tag = cycle.candidates[cycle.index];
+  const value = input.value.slice(0, cycle.start) + tag + input.value.slice(cycle.end);
+  const pos = cycle.start + tag.length;
+  input.value = value;
+  input.setSelectionRange(pos, pos);
+  tagKeyState.set(input, { cycle: { ...cycle, end: pos, value, caret: pos } });
+  markTagChip(input, null);
+  const form = input.closest('form');
+  if (form) syncChips(form);
+  return true;
+}
+
+function acceptTagSuggestion(input) {
+  const caret = input.selectionStart ?? input.value.length;
+  const token = activeTagToken(input.value, caret);
+  const st = tagKeyState.get(input);
+  let tag = st?.activeTag || null;
+  if (!tag && st?.cycle && st.cycle.value === input.value && st.cycle.caret === caret) tag = st.cycle.candidates[st.cycle.index];
+  if (!tag) return false;
+  const next = insertTagToken(input.value, token.start, token.end, tag);
+  input.value = next.value;
+  input.setSelectionRange(next.caret, next.caret);
+  tagKeyState.delete(input);
+  markTagChip(input, null);
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
+}
+
+export function tagKeydown(ev) {
+  const input = ev.target;
+  if (!input?.matches?.('[data-tags]') || ev.altKey || ev.ctrlKey || ev.metaKey) return false;
+  if (ev.key === 'ArrowLeft' || ev.key === 'ArrowRight') {
+    const moved = moveTagHorizontal(input, ev.key === 'ArrowRight' ? 1 : -1);
+    if (moved) ev.preventDefault();
+    return moved;
+  }
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+    const moved = moveTagVertical(input, ev.key === 'ArrowDown' ? 1 : -1);
+    if (moved) ev.preventDefault();
+    return moved;
+  }
+  if (ev.key === 'Tab' && !ev.shiftKey) {
+    const done = completeTagByTab(input);
+    if (done) ev.preventDefault();
+    return done;
+  }
+  if (ev.key === 'Enter') {
+    const done = acceptTagSuggestion(input);
+    if (done) ev.preventDefault();
+    return done;
+  }
+  return false;
+}
 
 // ---------- charts ----------
 

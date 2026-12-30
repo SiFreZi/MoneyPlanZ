@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { addMonths, parseMoney, activeTagToken, rankTags } from '../site/js/util.js';
+import { addMonths, parseMoney, activeTagToken, rankTags, insertTagToken, suggestTags } from '../site/js/util.js';
 import { emptyState, upsert, remove, merge, fingerprint } from '../site/js/model.js';
 import {
   scheduleDates, amortize, annuityPayment, loanRemainingAt, planned, forecast, budgetStatus, budgetPeriod,
-  goalStatus, balancesAt, ledgerBalances, valueAt, allTags,
+  goalStatus, balancesAt, ledgerBalances, valueAt, allTags, tagLastUsed, budgetReserves,
 } from '../site/js/engine.js';
 
 test('addMonths clamps to month end and keeps the anchor day', () => {
@@ -60,6 +60,31 @@ test('tag completion isolates the token at the caret without including preceding
   assert.deepEqual(activeTagToken('simone, '), { start: 8, end: 8, query: '' });
   assert.deepEqual(activeTagToken('simone; #URL'), { start: 8, end: 12, query: 'url' });
   assert.deepEqual(activeTagToken('simone, kollegen, auto', 11), { start: 8, end: 16, query: 'kol' });
+});
+
+test('tag completion replaces the active token and leaves the caret after the tag', () => {
+  assert.deepEqual(insertTagToken('simone, kol', 8, 11, 'kollegen'), { value: 'simone, kollegen, ', caret: 18 });
+  assert.deepEqual(insertTagToken('simone, kol, auto', 8, 11, 'kollegen'), { value: 'simone, kollegen, auto', caret: 16 });
+  assert.deepEqual(insertTagToken('', 0, 0, 'essen'), { value: 'essen, ', caret: 7 });
+});
+
+test('tag keyboard suggestions only include matches once a query is typed', () => {
+  const tags = ['urlaub', 'auto', 'essen', 'kollegen'];
+  assert.deepEqual(suggestTags(tags, ''), tags);
+  assert.deepEqual(suggestTags(tags, 'ko'), ['kollegen']);
+  assert.deepEqual(suggestTags(tags, 'a'), ['auto', 'urlaub']);
+  assert.deepEqual(suggestTags(tags, 'zz'), []);
+});
+
+test('tagLastUsed keeps the newest booking date per tag', () => {
+  const s = emptyState();
+  upsert(s, 'transactions', { date: '2026-01-05', tags: ['essen', 'auto'] });
+  upsert(s, 'transactions', { date: '2026-02-10', tags: ['essen'] });
+  upsert(s, 'schedules', { start: '2026-03-01', tags: ['urlaub'] });
+  const last = tagLastUsed(s);
+  assert.equal(last.get('essen'), '2026-02-10');
+  assert.equal(last.get('auto'), '2026-01-05');
+  assert.equal(last.has('urlaub'), false);
 });
 
 test('monthly schedule on the 31st does not drift after February', () => {
@@ -172,6 +197,17 @@ test('budgets with forecast reserve the remaining amount and future periods', ()
   const fc = forecast(s, { today: '2026-01-10', to: '2026-03-15' });
   // 95000 now; reserve 15000 rest of Jan, 20000 Feb, 20000 Mar
   assert.equal(fc.end[a.id], 95000 - 15000 - 20000 - 20000);
+});
+
+test('budget reserves pick the forecast deductions that fall into a range', () => {
+  const s = emptyState();
+  const a = upsert(s, 'accounts', { name: 'Giro', opening: 0 });
+  upsert(s, 'budgets', { name: 'T', amount: 20000, period: 'month', tags: ['t'], forecast: true, accountId: a.id, start: '2026-01-01' });
+  const feb = budgetReserves(s, { from: '2026-02-01', to: '2026-02-28', today: '2026-02-10' });
+  assert.deepEqual(feb.map((e) => [e.date, e.amount]), [['2026-02-10', -20000]]);
+  const mar = budgetReserves(s, { from: '2026-03-01', to: '2026-03-31', today: '2026-02-10' });
+  assert.deepEqual(mar.map((e) => [e.date, e.amount]), [['2026-03-01', -20000]]);
+  assert.deepEqual(budgetReserves(s, { from: '2026-01-01', to: '2026-01-31', today: '2026-02-10' }), []);
 });
 
 test('goal status: projected reach date and monthly need', () => {

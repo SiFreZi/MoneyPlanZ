@@ -16,7 +16,7 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Bereich | Was es kann |
 |---|---|
 | Konten | Giro, Spar, Bargeld, Kreditkarte, Depot; Kontostand heute eingeben, archivieren, aus Summe ausnehmen |
-| Buchungen | Ausgabe / Einnahme / Umbuchung, Tags, Notiz; Tag-Vorschläge beim Tippen mit hervorgehobenen Treffern (zusammenhängende vor verstreuten Buchstaben, danach frühere Position); Antippen vervollständigt den aktuellen Tag; Schnellerfassung über ＋ (Taste `N` am PC); optional direkt als Serie („wiederholen“); Buchungen aus einer Serie tragen 🔁; Kontostand heute, Tagesendstand je Tag und Stand nach jeder Buchung (für das gefilterte Konto bzw. alle Konten) |
+| Buchungen | Ausgabe / Einnahme / Umbuchung, Tags, Notiz; Tag-Vorschläge beim Tippen mit hervorgehobenen Treffern (zusammenhängende vor verstreuten Buchstaben, danach frühere Position), Sortierung nach letzter Verwendung; Antippen vervollständigt den aktuellen Tag, `←`/`→` blättern durch die vorhandenen Tags, `↑`/`↓` navigieren zeilenweise durch die Tag-Chips, ein weiteres Hoch über der obersten Zeile führt zurück in die Eingabezeile, `Tab` vervollständigt/wechselt zwischen Treffern und `Enter` übernimmt den Tag; Duplizieren öffnet eine Kopie zum Ändern; Schnellerfassung über ＋ (Taste `N` am PC); optional direkt als Serie („wiederholen“); Buchungen aus einer Serie tragen 🔁; Kontostand heute, Tagesendstand je Tag und Stand nach jeder Buchung (für das gefilterte Konto bzw. alle Konten) |
 | Suche | Eine Suche über alles – Buchungen, Serien, Budgets, Sparziele, Kredite, Konten, Import-Regeln; Filter für Tags, Konto, Art, Zeitraum und Betrag (Taste `/` am PC) |
 | Planung | Wiederkehrend alle *n* Tage/Wochen/Monate/Jahre, Enddatum, einzelne Termine auslassen, pausieren; Monatskalender |
 | Prognose | Kontostand je Konto und gesamt für 3 M bis 10 J; gebucht durchgezogen, geplant gestrichelt; Tiefpunkt-Warnung; Monatstabelle |
@@ -29,8 +29,9 @@ verschlüsselt, der Server sieht nur Chiffretext.
 | Import-Abgleich | Duplikate werden übersprungen; auf dem Handy erfasste Buchungen werden verknüpft statt doppelt angelegt; geplante Buchungen (±6 Tage, ±10 %) werden als erledigt markiert; Gegenseite einer Umbuchung wird erkannt; Regeln setzen Tags |
 | Sync | Server-Sync über Netlify Function + Netlify Blobs **oder** über Apache + PHP beim eigenen Hoster **oder** verschlüsselte Sync-Datei (Teilen/Einlesen) |
 
-Tag-Auswahllisten sind standardmäßig alphabetisch sortiert (deutsche Sortierung).
-Beim Tippen im Tag-Feld stehen passende Treffer weiterhin nach Trefferqualität vorne.
+Tag-Auswahllisten sortieren nach der letzten Verwendung in Buchungen (neueste zuerst);
+nie verwendete Tags folgen alphabetisch (deutsche Sortierung).
+Beim Tippen im Tag-Feld stehen passende Treffer nach Trefferqualität vorne.
 Die Reihenfolge bereits gespeicherter Tags bleibt unverändert: Der erste Tag bestimmt
 in Auswertungen die Kategorie.
 
@@ -196,12 +197,16 @@ Gehaltseingang. Er ist nach dem Monat benannt, in dem die meisten Tage liegen: G
   Depotkonten, auf die im Zeitraum umgebucht wurde (netto, also abzüglich Rückbuchungen),
   und in **„unverplant“** – der Teil, der einfach auf dem Konto bleibt. Die Beträge stehen
   direkt im Diagramm. Umbuchungen zwischen Girokonten oder auf Bargeld
-  zählen nicht als Sparen.
+  zählen standardmäßig nicht als Sparen; die Option **„Umbuchungen einrechnen“** bezieht
+  auch diese Umbuchungen als „gespart/verplant“ ein. Die Option **„Budgets einrechnen“**
+  zieht offene Budgetreserven wie in der Prognose von „unverplant“ ab (bei „Nur gebucht“
+  ist sie nicht verfügbar).
 - **Konten:** Die Auswahl filtert Einnahmen, Ausgaben, Sankey und Budgetausgaben. Der
   Zeitraum selbst kommt immer aus den Gehaltseingängen (auch auf einem nicht gewählten
   Konto).
 - **Budgets** zeigen, wie viel im Gehaltsmonat ausgegeben wurde. Ihr eigener Zeitraum kann
-  abweichen; Reserven aus der Prognose sind dort nicht eingerechnet.
+  abweichen; die Option „Budgets einrechnen“ zieht offene Reservebeträge stattdessen im
+  Geldfluss von „unverplant“ ab.
 
 ## Sync einrichten
 

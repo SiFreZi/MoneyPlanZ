@@ -129,6 +129,16 @@ export function activeTagToken(value, caret = value.length) {
   return { start, end, query: normTag(value.slice(start, caret)) };
 }
 
+// Replaces the token at [start, end) with a chosen tag and leaves the caret right after it.
+// At the end of the field a separator is added so the next tag can be typed immediately.
+export function insertTagToken(value, start, end, tag) {
+  const before = value.slice(0, start);
+  const after = value.slice(end);
+  const sep = !after || !/^[\s,;]/.test(after) ? ', ' : '';
+  const insert = tag + sep;
+  return { value: before + insert + after, caret: before.length + insert.length };
+}
+
 export function rankTags(tags, query) {
   query = normTag(query);
   const compare = (a, b) => b.adjacent - a.adjacent ||
@@ -158,6 +168,14 @@ export function rankTags(tags, query) {
     const best = matches.sort(compare)[0];
     return { tag, indices: best?.indices || [], adjacent: best?.adjacent || 0 };
   }).sort((a, b) => Number(!!b.indices.length) - Number(!!a.indices.length) || compare(a, b));
+}
+
+export function suggestTags(tags, query, limit = 24) {
+  const q = normTag(query);
+  return rankTags(tags, query)
+    .filter((m) => !q || m.indices.length)
+    .slice(0, limit)
+    .map((m) => m.tag);
 }
 
 // cyrb53: fast, stable, non-cryptographic string hash used for import de-duplication.
